@@ -1,0 +1,45 @@
+import numpy as np
+
+from stockvane.data import HISTORY_WEEKS, build_catalogue, initial_stock, simulate_demand
+from stockvane.engine import (compare_policies, order_up_to, product_insights,
+                              recommend_target, run_week, simulate)
+
+
+def test_cannot_sell_more_than_stock():
+    sold, lost, closing = run_week(np.array([3, 5]), np.array([5, 2]))
+    assert sold.tolist() == [3, 2]
+    assert lost.tolist() == [2, 0]
+    assert closing.tolist() == [0, 3]
+
+
+def test_order_up_to_target():
+    assert order_up_to(np.array([1, 0, 5]), np.array([3, 3, 3])).tolist() == [2, 3, 0]
+
+
+def test_slow_seller_gets_low_target():
+    target, _ = recommend_target(np.array([0, 0, 0, 0]), np.array([4, 4, 4, 4]))
+    assert target == 1
+
+
+def test_stockouts_raise_target():
+    plain, _ = recommend_target(np.array([3, 3, 3, 3]), np.array([1, 1, 1, 1]))
+    capped, _ = recommend_target(np.array([3, 3, 3, 3]), np.array([0, 0, 0, 0]))
+    assert capped > plain
+
+
+def test_smart_policy_loses_fewer_sales():
+    p = build_catalogue()
+    d = simulate_demand(p, 38)
+    s = initial_stock(p)
+    table = compare_policies(p, d, s)
+    lost = table.loc["Lost sales (units)"]
+    assert lost.iloc[1] < lost.iloc[0]
+
+
+def test_insights_cover_every_product():
+    p = build_catalogue()
+    d = simulate_demand(p, HISTORY_WEEKS)
+    h = simulate(p, d, initial_stock(p), "manual")
+    ins = product_insights(h, p)
+    assert len(ins) == len(p)
+    assert set(ins["status"]) <= {"Out of stock", "Low", "Overstock", "OK"}

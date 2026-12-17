@@ -1,0 +1,36 @@
+sku,category,brand,product,variant,supplier,unit_cost,price,target,base_rate,trend,tier
+SV001,E-liquid,Liffey Labs Salts,Peach Ice,20mg,Greenline Wholesale,2.4,5.99,3,5.88,1.0,fast
+SV002,E-liquid,Liffey Labs Salts,Peach Ice,10mg,Greenline Wholesale,2.4,5.99,3,3.05,1.03,medium
+SV003,E-liquid,Liffey Labs Salts,Blueberry,20mg,Greenline Wholesale,2.4,5.99,3,0.58,0.97,slow
+SV004,E-liquid,Liffey Labs Salts,Blue Razz,20mg,Greenline Wholesale,2.4,5.99,3,6.62,1.0,fast
+SV005,E-liquid,Liffey Labs Salts,Watermelon Ice,20mg,Greenline Wholesale,2.4,5.99,3,4.02,1.0,fast
+SV006,E-liquid,Liffey Labs Salts,Watermelon Ice,10mg,Greenline Wholesale,2.4,5.99,3,3.09,1.03,medium
+SV007,E-liquid,Liffey Labs Salts,Strawberry Kiwi,20mg,Greenline Wholesale,2.4,5.99,3,2.44,1.03,medium
+SV008,E-liquid,Liffey Labs Salts,Lemon Lime,20mg,Greenline Wholesale,2.4,5.99,3,0.11,1.0,very_slow
+SV009,E-liquid,Liffey Labs Salts,Tobacco,20mg,Greenline Wholesale,2.4,5.99,3,0.6,1.03,slow
+SV010,E-liquid,Liffey Labs Salts,Menthol,20mg,Greenline Wholesale,2.4,5.99,3,2.51,1.0,medium
+SV011,E-liquid,Emerald Salts,Mango Ice,20mg,Northpoint Distribution,2.2,5.49,3,5.66,1.0,fast
+SV012,E-liquid,Emerald Salts,Mango Ice,10mg,Northpoint Distribution,2.2,5.49,3,3.09,1.03,medium
+SV013,E-liquid,Emerald Salts,Grape,20mg,Northpoint Distribution,2.2,5.49,3,0.9,1.0,slow
+SV014,E-liquid,Emerald Salts,Cherry Cola,20mg,Northpoint Distribution,2.2,5.49,3,0.09,1.03,very_slow
+SV015,E-liquid,Emerald Salts,Pineapple Ice,20mg,Northpoint Distribution,2.2,5.49,3,1.82,1.03,medium
+SV016,E-liquid,Emerald Salts,Mixed Berry,20mg,Northpoint Distribution,2.2,5.49,3,1.59,1.0,medium
+SV017,E-liquid,Emerald Salts,Cool Mint,20mg,Northpoint Distribution,2.2,5.49,3,0.43,0.97,slow
+SV018,E-liquid,Emerald Salts,Banana Ice,20mg,Northpoint Distribution,2.2,5.49,3,0.14,1.0,very_slow
+SV019,E-liquid,Kestrel Shortfill 50ml,Strawberry Custard,0mg,Harbour Vape Supplies,6.5,14.99,3,1.13,1.03,slow
+SV020,E-liquid,Kestrel Shortfill 50ml,Tobacco Caramel,0mg,Harbour Vape Supplies,6.5,14.99,3,0.15,1.0,very_slow
+SV021,E-liquid,Kestrel Shortfill 50ml,Blackcurrant Ice,0mg,Harbour Vape Supplies,6.5,14.99,3,0.8,1.0,slow
+SV022,E-liquid,Kestrel Shortfill 50ml,Apple Ice,0mg,Harbour Vape Supplies,6.5,14.99,3,0.05,1.0,very_slow
+SV023,Pod kit,Atlas,Pro Kit,Black,Northpoint Distribution,11.5,24.99,3,1.88,1.03,medium
+SV024,Pod kit,Atlas,Pro Kit,Blue,Northpoint Distribution,11.5,24.99,3,0.56,1.0,slow
+SV025,Pod kit,Atlas,Mini Kit,Silver,Northpoint Distribution,11.5,24.99,3,0.7,1.0,slow
+SV026,Pod kit,Atlas,Mini Kit,Pink,Northpoint Distribution,11.5,24.99,3,0.22,0.97,very_slow
+SV027,Pod kit,Corrib,X Kit,Graphite,Greenline Wholesale,13.0,29.99,3,1.81,1.0,medium
+SV028,Pod kit,Corrib,X Kit,Green,Greenline Wholesale,13.0,29.99,3,1.1,1.0,slow
+SV029,Pods & coils,Atlas,Pro Pods 2pk,0.8ohm,Northpoint Distribution,4.2,9.99,3,5.53,1.03,fast
+SV030,Pods & coils,Atlas,Pro Pods 2pk,1.2ohm,Northpoint Distribution,4.2,9.99,3,2.78,1.03,medium
+SV031,Pods & coils,Atlas,Mini Pods 3pk,1.0ohm,Northpoint Distribution,4.2,9.99,3,2.98,1.0,medium
+SV032,Pods & coils,Corrib,X Coils 5pk,0.6ohm,Greenline Wholesale,5.8,12.99,3,2.58,0.97,medium
+SV033,Pods & coils,Corrib,X Coils 5pk,0.9ohm,Greenline Wholesale,5.8,12.99,3,0.81,1.0,slow
+SV034,Pods & coils,Shannon,Mesh Coils 5pk,0.4ohm,Harbour Vape Supplies,6.1,13.99,3,0.69,1.03,slow
+SV035,Pods & coils,Shannon,Mesh Coils 5pk,0.2ohm,Harbour Vape Supplies,6.1,13.99,3,0.17,0.97,very_slow
