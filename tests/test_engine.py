@@ -29,7 +29,7 @@ def test_stockouts_raise_target():
 
 def test_smart_policy_loses_fewer_sales():
     p = build_catalogue()
-    d = simulate_demand(p, 38)
+    d = simulate_demand(p, 52)
     s = initial_stock(p)
     table = compare_policies(p, d, s)
     lost = table.loc["Lost sales (units)"]
@@ -43,3 +43,16 @@ def test_insights_cover_every_product():
     ins = product_insights(h, p)
     assert len(ins) == len(p)
     assert set(ins["status"]) <= {"Out of stock", "Low", "Overstock", "OK"}
+
+
+def test_forecast_beats_moving_average():
+    from stockvane.forecast import run_forecast
+    p = build_catalogue()
+    d = simulate_demand(p, HISTORY_WEEKS)
+    h = simulate(p, d, initial_stock(p), "manual")
+    D = (h.pivot(index="week", columns="sku", values="sold")
+         + h.pivot(index="week", columns="sku", values="lost"))[p["sku"]].to_numpy()
+    r = run_forecast(D, p["sku"].to_numpy(), p["category"].to_numpy(), p["price"].to_numpy())
+    assert r.accuracy["mae_model"] < r.accuracy["mae_naive"]
+    assert (r.table["fc_low"] <= r.table["fc_next"]).all()
+    assert (r.table["fc_next"] <= r.table["fc_high"]).all()

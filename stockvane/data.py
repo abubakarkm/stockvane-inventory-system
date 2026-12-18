@@ -7,6 +7,7 @@ fictional and simulated, so no real business data is included.
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -15,8 +16,9 @@ import pandas as pd
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 PRODUCTS_CSV = DATA_DIR / "products.csv"
 
-HISTORY_WEEKS = 12   # weeks of history generated before "today"
+HISTORY_WEEKS = 52   # one year of history before "today"
 FUTURE_WEEKS = 26    # weeks available to the "Simulate next week" button
+START_DATE = date(2025, 12, 22)  # Monday of the first simulated week
 DEFAULT_TARGET = 3   # the manual rule: keep about 3 of everything
 
 # Speed tiers: average units sold per week (low, high)
@@ -155,7 +157,7 @@ def build_catalogue(seed: int = 7) -> pd.DataFrame:
                 "target": DEFAULT_TARGET,
                 # simulation-only columns
                 "base_rate": round(float(rng.uniform(lo, hi)), 2),
-                "trend": round(float(rng.choice([0.97, 1.0, 1.0, 1.0, 1.03])), 2),
+                "trend": round(float(rng.choice([0.995, 1.0, 1.0, 1.0, 1.005])), 3),
                 "tier": tier,
             })
     return pd.DataFrame(rows)
@@ -179,29 +181,41 @@ def load_products() -> pd.DataFrame:
     return df
 
 
-def season_factor(week: int, christmas_week: int) -> float:
-    """Demand multiplier: a bump in the run-up to Christmas, a dip after it."""
-    d = week - christmas_week
-    if -3 <= d <= 0:
+def week_start(week: int) -> date:
+    """Monday of a simulated week."""
+    return START_DATE + timedelta(weeks=int(week))
+
+
+def week_label(week: int) -> str:
+    return f"w/c {week_start(week):%d %b %Y}"
+
+
+def season_factor(week: int) -> float:
+    """Calendar demand multiplier: busy run-up to Christmas, quiet January,
+    a small summer lift."""
+    d = week_start(week)
+    mid = d + timedelta(days=3)
+    if mid.month == 12 and mid.day <= 24:
         return 1.35
-    if 1 <= d <= 2:
+    if (mid.month == 12 and mid.day > 24) or (mid.month == 1 and mid.day <= 14):
         return 0.8
+    if mid.month in (6, 7, 8):
+        return 1.08
     return 1.0
 
 
-def simulate_demand(products: pd.DataFrame, weeks: int, seed: int = 42,
-                    christmas_week: int = 9) -> np.ndarray:
+def simulate_demand(products: pd.DataFrame, weeks: int, seed: int = 42) -> np.ndarray:
     """Weekly customer demand per product, shape (weeks, n_products).
 
     Demand is what customers *want* to buy. Sales can be lower when the
-    product is out of stock (lost sales).
+    product is out of stock; staff log those requests as missed sales.
     """
     rng = np.random.default_rng(seed)
     base = products["base_rate"].to_numpy(dtype=float)
     trend = products["trend"].to_numpy(dtype=float)
     demand = np.zeros((weeks, len(products)), dtype=int)
     for w in range(weeks):
-        rate = base * trend ** w * season_factor(w, christmas_week)
+        rate = base * trend ** w * season_factor(w)
         demand[w] = rng.poisson(rate)
     return demand
 
