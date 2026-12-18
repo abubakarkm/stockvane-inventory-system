@@ -18,6 +18,7 @@ from stockvane.data import (FUTURE_WEEKS, HISTORY_WEEKS, SUPPLIERS, initial_stoc
 from stockvane.engine import (compare_policies, fmt_number, order_list, order_message,
                               order_up_to, product_insights, run_week, simulate)
 from stockvane.forecast import run_forecast
+from stockvane.imports import (PRODUCTS_TEMPLATE, ean13, parse_products, parse_sales)
 
 st.set_page_config(page_title="Stockvane", page_icon="📦", layout="wide")
 
@@ -73,7 +74,15 @@ def reset_demo() -> None:
     st.session_state.demand = demand
     st.session_state.start_stock = start
     # The past year is run the "manual" way: keep about 3 of everything.
-    st.session_state.history = simulate(products, demand, start, "manual", HISTORY_WEEKS)
+    history = simulate(products, demand, start, "manual", HISTORY_WEEKS)
+    history["epos_sold"] = np.nan   # units sold according to an imported EPOS report
+    history["shrink"] = 0           # units missing at count (theft, damage, mistakes)
+    st.session_state.history = history
+    # Untouched copies used by the Manual vs Stockvane comparison
+    st.session_state.base = (products.copy(), demand.copy(), start.copy())
+    st.session_state.categories = sorted(products["category"].unique())
+    st.session_state.scan_counts = {}
+    st.session_state.last_scan = None
     st.session_state.approved = None
     st.session_state.auto_mode = False
     st.session_state.ai_autopilot = False
@@ -82,6 +91,8 @@ def reset_demo() -> None:
 
 if "history" not in st.session_state:
     reset_demo()
+if st.session_state.get("flash"):
+    st.toast(st.session_state.pop("flash"), icon="✅")
 
 products: pd.DataFrame = st.session_state.products
 history: pd.DataFrame = st.session_state.history
@@ -109,7 +120,103 @@ insights["reason"] = [
     f"Target covers the top of that range."
     for n, lo, hi in zip(insights["fc_next"], insights["fc_low"], insights["fc_high"])
 ]
+insights = insights.merge(products[["sku", "barcode"]], on="sku")
 orders = order_list(insights, products)
+
+
+# ------------------------------------------------------- product changes
+
+def add_products(new: pd.DataFrame, opening_stock: int = 0) -> int:
+    """Add products to the catalogue, with empty history and demo demand."""
+    prods = st.session_state.products
+    nxt = int(prods["sku"].str.extract(r"(\d+)")[0].astype(int).max()) + 1
+    new = new.copy().reset_index(drop=True)
+    nums = list(range(nxt, nxt + len(new)))
+    new["sku"] = [f"SV{n:03d}" for n in nums]
+    if "barcode" not in new:
+        new["barcode"] = ""
+    new["barcode"] = [b if isinstance(b, str) and b.strip() not in ("", "nan", "None")
+                      else ean13(n) for b, n in zip(new["barcode"], nums)]
+    defaults = {"brand": "", "variant": "", "category": "Other", "supplier": "Unassigned",
+                "unit_cost": 0.0, "price": 0.0, "target": 3, "base_rate": 1.0,
+                "trend": 1.0, "tier": "medium"}
+    for col, val in defaults.items():
+        if col not in new:
+            new[col] = val
+        new[col] = new[col].fillna(val)
+    new["target"] = pd.to_numeric(new["target"], errors="coerce").fillna(3).astype(int)
+    st.session_state.products = pd.concat([prods, new[prods.columns]], ignore_index=True)
+
+    demand = st.session_state.demand
+    extra = np.random.default_rng(len(prods)).poisson(1.0, size=(demand.shape[0], len(new)))
+    st.session_state.demand = np.hstack([demand, extra])
+    st.session_state.start_stock = np.append(st.session_state.start_stock,
+                                             np.zeros(len(new), dtype=int))
+
+    hist = st.session_state.history
+    weeks = sorted(hist["week"].unique())
+    rows = pd.DataFrame([(w, sku) for w in weeks for sku in new["sku"]], columns=["week", "sku"])
+    for col in ["opening", "delivered", "demand", "sold", "lost", "closing", "ordered", "shrink"]:
+        rows[col] = 0
+    rows["target"] = rows["sku"].map(dict(zip(new["sku"], new["target"])))
+    rows["epos_sold"] = np.nan
+    last = rows["week"] == weeks[-1]
+    rows.loc[last, ["opening", "closing"]] = opening_stock
+    st.session_state.history = pd.concat([hist, rows[hist.columns]], ignore_index=True)
+    for c in new["category"].unique():
+        if c not in st.session_state.categories:
+            st.session_state.categories.append(c)
+    return len(new)
+
+
+def remove_products(skus) -> None:
+    prods = st.session_state.products
+    keep = ~prods["sku"].isin(skus)
+    st.session_state.products = prods[keep].reset_index(drop=True)
+    st.session_state.demand = st.session_state.demand[:, keep.to_numpy()]
+    st.session_state.start_stock = st.session_state.start_stock[keep.to_numpy()]
+    hist = st.session_state.history
+    st.session_state.history = hist[~hist["sku"].isin(skus)].reset_index(drop=True)
+
+
+def update_products(updates: pd.DataFrame) -> None:
+    prods = st.session_state.products.set_index("sku")
+    cols = [c for c in updates.columns if c in prods.columns and c != "sku"]
+    upd = updates.set_index("sku")
+    upd = upd[upd.index.isin(prods.index)]
+    for c in cols:
+        prods.loc[upd.index, c] = upd[c].to_numpy()
+    st.session_state.products = prods.reset_index()
+
+
+def apply_counts(counts: dict) -> None:
+    """Record shelf counts for this week. If EPOS sales were imported, the gap
+    between expected and counted stock is recorded as shrinkage."""
+    h = st.session_state.history
+    wk = int(h["week"].max())
+    for sku, count in counts.items():
+        mask = (h["week"] == wk) & (h["sku"] == sku)
+        if not mask.any():
+            continue
+        opening = int(h.loc[mask, "opening"].iloc[0])
+        epos = h.loc[mask, "epos_sold"].iloc[0]
+        count = int(count)
+        if pd.notna(epos):
+            sold = min(int(epos), opening)
+            h.loc[mask, "shrink"] = max(0, opening - sold - count)
+        else:
+            sold = max(0, opening - count)
+            h.loc[mask, "shrink"] = 0
+        h.loc[mask, "sold"] = sold
+        h.loc[mask, "closing"] = count
+    st.session_state.history = h
+
+
+def find_by_code(code: str):
+    code = str(code).strip()
+    prods = st.session_state.products
+    hit = prods[(prods["barcode"].astype(str) == code) | (prods["sku"].str.lower() == code.lower())]
+    return None if hit.empty else hit.iloc[0]
 
 
 def simulate_next_week() -> None:
@@ -142,6 +249,7 @@ def simulate_next_week() -> None:
         "week": w, "sku": prods["sku"].to_numpy(), "opening": opening,
         "delivered": delivered, "demand": demand, "sold": sold, "lost": lost,
         "closing": closing, "target": target, "ordered": order_up_to(closing, target),
+        "epos_sold": np.nan, "shrink": 0,
     })
     st.session_state.history = pd.concat([hist, new_rows], ignore_index=True)
     st.session_state.approved = None
@@ -182,11 +290,14 @@ def choose(label: str, options: list[str], key: str, default: str | None = None)
 
 def filter_bar(df: pd.DataFrame, key: str) -> pd.DataFrame:
     """Search box + click-only category filter used above product lists."""
-    text = st.text_input("Search products", placeholder="Type a name, e.g. Pineapple, Elfliq, XROS",
+    text = st.text_input("Search products", placeholder="Type a name or scan a barcode, e.g. Pineapple, Elfliq, XROS",
                          key=f"{key}_search")
     cat = choose("Category", ["All"] + sorted(df["category"].unique()), key=f"{key}_cat")
     if text:
-        df = df[df["name"].str.contains(text, case=False, na=False)]
+        hit = df["name"].str.contains(text, case=False, na=False, regex=False)
+        if "barcode" in df:
+            hit |= df["barcode"].astype(str) == text.strip()
+        df = df[hit]
     if cat != "All":
         df = df[df["category"] == cat]
     return df
@@ -224,7 +335,7 @@ def info_card(col, title: str, value: str, sub: str = "") -> None:
 # ---------------------------------------------------------------- sidebar
 
 PAGES = ["📊 Dashboard", "📈 Sales history", "🔮 AI forecast", "🧾 Weekly order",
-         "✏️ Stock count", "🎯 Smart targets", "🔍 Product insights", "📦 Overstock",
+         "✏️ Stock count", "📥 Import data", "🗂️ Products", "🎯 Smart targets", "🔍 Product insights", "📦 Overstock",
          "⚖️ Manual vs Stockvane", "ℹ️ About"]
 
 with st.sidebar:
@@ -574,29 +685,252 @@ elif page == "🧾 Weekly order":
 
 elif page == "✏️ Stock count":
     st.header("Stock count")
-    st.caption(f"{week_label(current_week)} · Type what's actually on the shelf. "
-               "Sold = opening stock (last count + deliveries) − this count.")
+    st.caption(f"{week_label(current_week)} · Count what's on the shelf by typing or scanning. "
+               "Without EPOS data, sold = opening stock − count.")
     latest = history[history["week"] == current_week].merge(
-        insights[["sku", "name", "category"]], on="sku")
-    category = choose("Category", ["All"] + sorted(latest["category"].unique()), key="sc_cat")
-    view = latest if category == "All" else latest[latest["category"] == category]
+        insights[["sku", "name", "category", "barcode"]], on="sku")
+    mode = choose("How do you want to count?", ["⌨️ Type counts", "🔫 Scan with barcode scanner"],
+                  key="sc_mode")
+
+    if mode.startswith("⌨️"):
+        category = choose("Category", ["All"] + sorted(latest["category"].unique()), key="sc_cat")
+        view = latest if category == "All" else latest[latest["category"] == category]
+        edited = st.data_editor(
+            view[["sku", "name", "opening", "closing"]].rename(
+                columns={"closing": "count", "name": "Product", "opening": "Opening stock"}),
+            disabled=["sku", "Product", "Opening stock"], hide_index=True, width="stretch",
+            column_config={"sku": None,
+                           "count": st.column_config.NumberColumn("Count on shelf", min_value=0,
+                                                                  step=1)},
+        )
+        if st.button("Save count", type="primary"):
+            apply_counts(dict(zip(edited["sku"], edited["count"])))
+            st.success("Count saved. Sales, alerts and the order list have been updated.")
+            st.rerun()
+    else:
+        def on_scan():
+            code = st.session_state.scan_box
+            st.session_state.scan_box = ""
+            if not code.strip():
+                return
+            prod = find_by_code(code)
+            if prod is None:
+                st.session_state.last_scan = ("error", f"Barcode {code.strip()} not found. "
+                                              "Add it on the Products page.")
+                return
+            n = st.session_state.scan_counts.get(prod["sku"], 0) + 1
+            st.session_state.scan_counts[prod["sku"]] = n
+            st.session_state.last_scan = (
+                "ok", f"{prod['brand']} {prod['product']} {prod['variant']} · counted {n}")
+
+        st.info("Click in the box below, then scan each item on the shelf. A USB barcode "
+                "scanner types the code and presses Enter for you. Each scan adds 1. "
+                "You can also type a barcode and press Enter.")
+        st.text_input("Scan here", key="scan_box", on_change=on_scan,
+                      placeholder="Waiting for scan…")
+        if st.session_state.last_scan:
+            kind, msg = st.session_state.last_scan
+            (st.success if kind == "ok" else st.error)(msg)
+
+        sc = st.session_state.scan_counts
+        if sc:
+            scanned = latest[latest["sku"].isin(sc)].assign(
+                scanned=lambda d: d["sku"].map(sc)).sort_values("name")
+            st.dataframe(scanned[["name", "barcode", "opening", "scanned"]].rename(
+                columns={"name": "Product", "barcode": "Barcode", "opening": "Opening stock",
+                         "scanned": "Scanned"}), hide_index=True, width="stretch")
+            zero_cat = choose("Products in this category that weren't scanned are…",
+                              ["Not counted (leave as is)"] + [f"0 in {c}" for c in
+                                                               sorted(latest["category"].unique())],
+                              key="sc_zero")
+            c1, c2 = st.columns(2)
+            if c1.button("✅ Save scanned counts", type="primary", width="stretch"):
+                counts = dict(sc)
+                if zero_cat.startswith("0 in "):
+                    cat = zero_cat[5:]
+                    for sku in latest.loc[latest["category"] == cat, "sku"]:
+                        counts.setdefault(sku, 0)
+                apply_counts(counts)
+                st.session_state.scan_counts = {}
+                st.session_state.last_scan = None
+                st.success(f"Saved counts for {len(counts)} products.")
+                st.rerun()
+            if c2.button("Clear scans", width="stretch"):
+                st.session_state.scan_counts = {}
+                st.session_state.last_scan = None
+                st.rerun()
+        with st.expander("No scanner? Demo barcodes to try"):
+            st.dataframe(latest[["name", "barcode"]].head(10).rename(
+                columns={"name": "Product", "barcode": "Barcode"}), hide_index=True)
+
+    st.subheader("Shrinkage check")
+    st.caption("When EPOS sales are imported and you then count the shelf, Stockvane compares "
+               "expected stock with what's actually there. The gap is shrinkage: theft, damage "
+               "or mistakes.")
+    sh = latest.merge(products[["sku", "unit_cost"]], on="sku")
+    sh = sh[sh["shrink"] > 0].copy()
+    if sh.empty:
+        st.success("No shrinkage recorded this week. (Import EPOS sales, then count, to check.)")
+    else:
+        sh["expected"] = sh["closing"] + sh["shrink"]
+        sh["value"] = (sh["shrink"] * sh["unit_cost"]).round(2)
+        k = st.columns(2)
+        info_card(k[0], "Units missing", f"{int(sh['shrink'].sum())}")
+        info_card(k[1], "Value missing (cost)", f"€{sh['value'].sum():,.2f}")
+        st.dataframe(sh[["name", "expected", "closing", "shrink", "value"]].rename(
+            columns={"name": "Product", "expected": "Expected", "closing": "Counted",
+                     "shrink": "Missing", "value": "Value (€)"}), hide_index=True, width="stretch")
+
+
+# ------------------------------------------------------------- import data
+
+elif page == "📥 Import data":
+    st.header("Import data")
+    st.caption("Load sales and products from an EPOS system or spreadsheet instead of typing them.")
+    tab_sales, tab_products = st.tabs(["🧾 EPOS sales report", "📦 Product list"])
+
+    with tab_sales:
+        st.markdown(
+            "Export a **sales report** from your EPOS (most have an *Export to CSV/Excel* button) and "
+            "upload it here. Stockvane matches each line to a product by **barcode, code or name** "
+            "and records what sold this week, so you don't need to count to know sales.")
+        this_wk = history[history["week"] == current_week].merge(
+            products[["sku", "barcode", "brand", "product", "variant"]], on="sku")
+        sample = this_wk[this_wk["sold"] > 0].assign(
+            Date=f"{week_start(current_week):%Y-%m-%d}",
+            Product=lambda d: d["brand"] + " " + d["product"] + " " + d["variant"])
+        sample = sample[["Date", "barcode", "Product", "sold"]].rename(
+            columns={"barcode": "Barcode", "sold": "Qty"})
+        st.download_button("⬇️ Download a sample EPOS sales report (this week)",
+                           sample.to_csv(index=False), "sample_epos_sales.csv", "text/csv")
+        up = st.file_uploader("Upload sales report (CSV or Excel)", type=["csv", "xlsx"],
+                              key="sales_file")
+        if up is not None:
+            try:
+                raw = pd.read_csv(up) if up.name.endswith(".csv") else pd.read_excel(up)
+                sales, unmatched = parse_sales(raw, products)
+            except Exception as e:  # noqa: BLE001
+                st.error(f"Couldn't read that file: {e}")
+            else:
+                k = st.columns(3)
+                info_card(k[0], "Lines in file", f"{len(raw)}")
+                info_card(k[1], "Products matched", f"{len(sales)}")
+                info_card(k[2], "Units sold", f"{int(sales['qty'].sum())}")
+                if len(unmatched):
+                    st.warning(f"{len(unmatched)} lines didn't match a product. Add them on the "
+                               "Products page or check the names.")
+                    st.dataframe(unmatched, hide_index=True)
+                zero_rest = st.checkbox("Products not in the report sold nothing this week",
+                                        value=True)
+                if st.button("✅ Apply sales to this week", type="primary"):
+                    h = st.session_state.history
+                    wk = h["week"] == current_week
+                    qty = dict(zip(sales["sku"], sales["qty"]))
+                    for idx in h.index[wk]:
+                        sku = h.at[idx, "sku"]
+                        if sku in qty or zero_rest:
+                            q = int(qty.get(sku, 0))
+                            sold = min(q, int(h.at[idx, "opening"]))
+                            h.at[idx, "epos_sold"] = q
+                            h.at[idx, "sold"] = sold
+                            h.at[idx, "closing"] = int(h.at[idx, "opening"]) - sold
+                            h.at[idx, "shrink"] = 0
+                    st.session_state.history = h
+                    st.session_state.flash = ("Sales applied. Stock, alerts, forecasts and the order "
+                                              "list are updated. Count the shelf to check shrinkage.")
+                    st.rerun()
+
+    with tab_products:
+        st.markdown(
+            "Setting up a new shop? Export the **product list** from your EPOS or supplier and "
+            "upload it. Existing products (same barcode or name) are updated; new ones are added. "
+            "Columns can include Barcode, Brand, Product, Variant, Category, Supplier, Price, "
+            "Cost and Target.")
+        st.download_button("⬇️ Download product list template", PRODUCTS_TEMPLATE.to_csv(index=False),
+                           "product_template.csv", "text/csv")
+        up = st.file_uploader("Upload product list (CSV or Excel)", type=["csv", "xlsx"],
+                              key="prod_file")
+        if up is not None:
+            try:
+                raw = pd.read_csv(up) if up.name.endswith(".csv") else pd.read_excel(up)
+                updates, new = parse_products(raw, products)
+            except Exception as e:  # noqa: BLE001
+                st.error(f"Couldn't read that file: {e}")
+            else:
+                k = st.columns(2)
+                info_card(k[0], "Existing products to update", f"{len(updates)}")
+                info_card(k[1], "New products to add", f"{len(new)}")
+                if len(new):
+                    st.dataframe(new, hide_index=True, width="stretch")
+                if st.button("✅ Import products", type="primary"):
+                    if len(updates):
+                        update_products(updates)
+                    added = add_products(new) if len(new) else 0
+                    st.success(f"Updated {len(updates)} and added {added} products.")
+                    st.rerun()
+
+
+# ---------------------------------------------------------------- products
+
+elif page == "🗂️ Products":
+    st.header("Products & categories")
+    st.caption("Add, edit or remove products. Changes apply everywhere in the app.")
+    cats = sorted(set(st.session_state.categories) | set(products["category"]))
+
+    with st.expander("🏷️ Manage categories", expanded=False):
+        counts = products["category"].value_counts()
+        st.dataframe(pd.DataFrame({"Category": cats,
+                                   "Products": [int(counts.get(c, 0)) for c in cats]}),
+                     hide_index=True)
+        c1, c2 = st.columns([3, 1])
+        new_cat = c1.text_input("New category name", placeholder="e.g. Accessories",
+                                key="new_cat")
+        c2.write("")
+        if c2.button("Add category", width="stretch") and new_cat.strip():
+            if new_cat.strip() not in st.session_state.categories:
+                st.session_state.categories.append(new_cat.strip())
+            st.rerun()
+        empty = [c for c in cats if counts.get(c, 0) == 0]
+        if empty:
+            gone = choose("Remove an empty category", ["—"] + empty, key="del_cat")
+            if gone != "—" and st.button(f"Remove {gone}"):
+                st.session_state.categories.remove(gone)
+                st.rerun()
+
+    cat = choose("Show category", ["All"] + cats, key="pm_cat")
+    view = products if cat == "All" else products[products["category"] == cat]
+    suppliers = sorted(set(SUPPLIERS) | set(products["supplier"]) | {"Unassigned"})
+    cols = ["sku", "barcode", "category", "brand", "product", "variant", "supplier",
+            "unit_cost", "price", "target"]
     edited = st.data_editor(
-        view[["sku", "name", "opening", "closing"]].rename(
-            columns={"closing": "count", "name": "Product", "opening": "Opening stock"}),
-        disabled=["sku", "Product", "Opening stock"], hide_index=True, width="stretch",
-        column_config={"sku": None,
-                       "count": st.column_config.NumberColumn("Count on shelf", min_value=0, step=1)},
+        view[cols], num_rows="dynamic", hide_index=True, width="stretch", key=f"prod_editor_{cat}",
+        column_config={
+            "sku": st.column_config.TextColumn("Code", disabled=True,
+                                               help="Created automatically for new products"),
+            "barcode": st.column_config.TextColumn("Barcode",
+                                                   help="Leave empty to create an in-store barcode"),
+            "category": st.column_config.SelectboxColumn("Category", options=cats, required=True),
+            "brand": st.column_config.TextColumn("Brand"),
+            "product": st.column_config.TextColumn("Product", required=True),
+            "variant": st.column_config.TextColumn("Variant"),
+            "supplier": st.column_config.SelectboxColumn("Supplier", options=suppliers),
+            "unit_cost": st.column_config.NumberColumn("Cost (€)", min_value=0.0, format="%.2f"),
+            "price": st.column_config.NumberColumn("Price (€)", min_value=0.0, format="%.2f"),
+            "target": st.column_config.NumberColumn("Target", min_value=0, step=1),
+        },
     )
-    if st.button("Save count", type="primary"):
-        h = st.session_state.history
-        for _, r in edited.iterrows():
-            mask = (h["week"] == current_week) & (h["sku"] == r["sku"])
-            opening = int(h.loc[mask, "opening"].iloc[0])
-            count = int(r["count"])
-            h.loc[mask, "closing"] = count
-            h.loc[mask, "sold"] = max(0, opening - count)
-        st.session_state.history = h
-        st.success("Count saved. Sales, alerts and the order list have been updated.")
+    st.caption("➕ Add a row at the bottom of the table for a new product. To delete, tick the "
+               "row's checkbox on the left and press the bin icon. Then save.")
+    if st.button("💾 Save product changes", type="primary"):
+        before = set(view["sku"])
+        kept = edited.dropna(subset=["sku"])
+        removed = before - set(kept["sku"])
+        fresh = edited[edited["sku"].isna() & edited["product"].notna()]
+        if removed:
+            remove_products(list(removed))
+        update_products(kept)
+        added = add_products(fresh.drop(columns="sku")) if len(fresh) else 0
+        st.success(f"Saved. {len(kept)} updated, {added} added, {len(removed)} removed.")
         st.rerun()
 
 
@@ -733,9 +1067,7 @@ elif page == "⚖️ Manual vs Stockvane":
         "from recent sales, starting after 4 weeks."
     )
     weeks = st.slider("Weeks to compare", 8, HISTORY_WEEKS + FUTURE_WEEKS, HISTORY_WEEKS)
-    demand = st.session_state.demand
-    start = st.session_state.start_stock
-    base = load_products()
+    base, demand, start = st.session_state.base
     table = compare_policies(base, demand, start, weeks)
     shown = table.copy()
     for col in shown.columns[:2]:

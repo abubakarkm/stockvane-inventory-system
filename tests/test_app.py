@@ -3,7 +3,7 @@
 from streamlit.testing.v1 import AppTest
 
 PAGES = ["📊 Dashboard", "📈 Sales history", "🔮 AI forecast", "🧾 Weekly order",
-         "✏️ Stock count", "🎯 Smart targets", "🔍 Product insights", "📦 Overstock",
+         "✏️ Stock count", "📥 Import data", "🗂️ Products", "🎯 Smart targets", "🔍 Product insights", "📦 Overstock",
          "⚖️ Manual vs Stockvane", "ℹ️ About"]
 
 
@@ -44,3 +44,20 @@ def test_ai_autopilot_runs_a_week():
     sim = [b for b in at.sidebar.button if "Simulate" in b.label][0]
     sim.click().run()
     assert not at.exception
+
+
+def test_scanner_counts_and_shrinkage():
+    at = AppTest.from_file("../app.py", default_timeout=60).run()
+    at.sidebar.radio[0].set_value("✏️ Stock count").run()
+    at.segmented_control(key="sc_mode").set_value("🔫 Scan with barcode scanner").run()
+    first = at.session_state.products.iloc[0]
+    for _ in range(3):
+        at.text_input(key="scan_box").input(first["barcode"]).run()
+    assert at.session_state.scan_counts[first["sku"]] == 3
+    at.text_input(key="scan_box").input("0000000000000").run()
+    assert not at.exception
+    save = [b for b in at.button if "Save scanned" in b.label][0]
+    save.click().run()
+    h = at.session_state.history
+    row = h[(h["week"] == h["week"].max()) & (h["sku"] == first["sku"])].iloc[0]
+    assert row["closing"] == 3

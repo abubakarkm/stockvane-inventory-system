@@ -43,7 +43,10 @@ Stockvane was developed to address these issues in a specialist vape retail envi
 
 | Area | Capability |
 |---|---|
-| **Stock control** | Weekly stock count entry, with sales derived automatically from opening stock, deliveries and closing count |
+| **Stock control** | Weekly stock count by typing or with a USB barcode scanner; sales derived from opening stock, deliveries and closing count |
+| **EPOS integration** | Import sales reports and product lists from any EPOS or spreadsheet (CSV/Excel); lines matched by barcode, code or name |
+| **Product management** | Add, edit and remove products and categories in the app; in-store EAN-13 barcodes generated automatically |
+| **Shrinkage check** | Compares expected stock (from EPOS sales) with the shelf count to flag missing units and their value |
 | **Replenishment** | Order-up-to target levels per SKU and automatically generated purchase orders grouped by supplier |
 | **Target optimisation** | AI target per SKU set at the 90th percentile of next week's forecast |
 | **AI demand forecasting** | Machine learning forecast for each SKU over the next 4 weeks, with a likely range, back-tested accuracy and at-risk alerts |
@@ -54,6 +57,16 @@ Stockvane was developed to address these issues in a specialist vape retail envi
 | **Exception reporting** | Out-of-stock, low-stock and overstock alerts, plus a dead stock report showing capital tied up |
 | **Ordering workflow** | Order approval step, optional automatic approval, CSV export and pre-formatted supplier messages |
 | **Policy comparison** | Side-by-side simulation of a fixed-target policy against the optimised policy under identical demand |
+
+### How sales data gets in
+
+| Shop setup | How Stockvane knows what sold |
+|---|---|
+| Till doesn't track products | Weekly shelf count (typed or scanned): sold = opening + deliveries − count |
+| Till scans every sale | Weekly EPOS sales report import; counts are only needed for shrinkage checks |
+| Future | Live EPOS API connection, so sales flow in automatically |
+
+![EPOS import](docs/epos_import.png)
 
 ## Methodology
 
@@ -119,6 +132,7 @@ The optimised policy holds more inventory, concentrated in high-velocity SKUs. T
 - **Streamlit**: web interface
 - **pandas / NumPy**: data processing and simulation
 - **scikit-learn**: machine learning demand forecasting
+- **openpyxl**: Excel file import
 - **Plotly**: interactive charts
 - **pytest**: unit and interface tests
 
@@ -151,6 +165,7 @@ The app can be deployed free of charge on [Streamlit Community Cloud](https://sh
 ├── stockvane/
 │   ├── data.py            Product catalogue and demand simulation
 │   ├── engine.py          Inventory logic and policy evaluation
+│   ├── imports.py         EPOS/CSV import, column matching and barcodes
 │   └── forecast.py        Machine learning demand forecasting
 ├── data/
 │   └── products.csv       Product master data
@@ -177,8 +192,10 @@ To use Stockvane with real data, replace `data/products.csv` with a product list
 
 ## Roadmap
 
-- [ ] Persistent storage (SQLite or Google Sheets)
-- [ ] Barcode scanning for stock counts
+- [ ] Persistent storage (SQLite or Google Sheets) so data is kept between visits
+- [ ] Live EPOS connection via API (e.g. Square, Lightspeed, Shopify POS)
+- [ ] Phone camera barcode scanning
+- [ ] ABC analysis and cycle counting schedules
 - [ ] Supplier lead times, minimum order quantities and case sizes
 - [ ] AI assistant to answer questions about stock and orders in plain English
 - [ ] User authentication and role-based access

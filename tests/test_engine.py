@@ -56,3 +56,17 @@ def test_forecast_beats_moving_average():
     assert r.accuracy["mae_model"] < r.accuracy["mae_naive"]
     assert (r.table["fc_low"] <= r.table["fc_next"]).all()
     assert (r.table["fc_next"] <= r.table["fc_high"]).all()
+
+
+def test_epos_sales_import_matches_by_barcode_and_name():
+    import pandas as pd
+    from stockvane.imports import parse_products, parse_sales, PRODUCTS_TEMPLATE
+    p = build_catalogue()
+    raw = pd.DataFrame({"Barcode": [p["barcode"][0], "", ""],
+                        "Product": ["", "Maryliq Peach Ice 20mg", "Unknown thing"],
+                        "Units sold": [4, 2, 1]})
+    sales, unmatched = parse_sales(raw, p)
+    assert dict(zip(sales["sku"], sales["qty"]))[p["sku"][0]] == 4
+    assert len(sales) == 2 and len(unmatched) == 1
+    updates, new = parse_products(PRODUCTS_TEMPLATE, p)
+    assert len(updates) == 1 and len(new) == 1

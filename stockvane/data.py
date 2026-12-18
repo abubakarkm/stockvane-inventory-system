@@ -13,6 +13,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .imports import ean13
+
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 PRODUCTS_CSV = DATA_DIR / "products.csv"
 
@@ -147,6 +149,7 @@ def build_catalogue(seed: int = 7) -> pd.DataFrame:
             item_cost = round(item_price * cost / price, 2)
             rows.append({
                 "sku": f"SV{n:03d}",
+                "barcode": ean13(n),
                 "category": category,
                 "brand": brand,
                 "product": name,
@@ -178,6 +181,9 @@ def load_products() -> pd.DataFrame:
         df["trend"] = 1.0
     if "target" not in df:
         df["target"] = DEFAULT_TARGET
+    if "barcode" not in df:
+        df["barcode"] = [ean13(i + 1) for i in range(len(df))]
+    df["barcode"] = df["barcode"].astype(str)
     return df
 
 
