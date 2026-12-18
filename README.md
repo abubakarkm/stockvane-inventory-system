@@ -46,7 +46,8 @@ Stockvane was developed to address these issues in a specialist vape retail envi
 | **Stock control** | Weekly stock count entry, with sales derived automatically from opening stock, deliveries and closing count |
 | **Replenishment** | Order-up-to target levels per SKU and automatically generated purchase orders grouped by supplier |
 | **Target optimisation** | Data-driven target recommendations based on recent demand, variability and stockout history |
-| **Demand analysis** | Sales over 1, 2 and 4 weeks, average weekly demand, trend direction and velocity classification |
+| **Demand analysis** | Sales over 1, 2 and 4 weeks, charts by week, fortnight or month, average weekly demand, trend direction and velocity classification |
+| **Dashboard drill-down** | Clickable KPI cards that open searchable lists of all products, out-of-stock and low-stock items, weekly sales and stock value |
 | **Exception reporting** | Out-of-stock, low-stock and overstock alerts, plus a dead stock report showing capital tied up |
 | **Ordering workflow** | Order approval step, optional automatic approval, CSV export and pre-formatted supplier messages |
 | **Policy comparison** | Side-by-side simulation of a fixed-target policy against the optimised policy under identical demand |

@@ -97,10 +97,10 @@ with st.sidebar:
     st.session_state.auto_mode = st.toggle(
         "Auto mode", value=st.session_state.auto_mode,
         help="Each week, the suggested order is approved and delivered automatically.")
-    if st.button("▶ Simulate next week", use_container_width=True, type="primary"):
+    if st.button("▶ Simulate next week", width="stretch", type="primary"):
         simulate_next_week()
         st.rerun()
-    if st.button("↺ Reset demo", use_container_width=True):
+    if st.button("↺ Reset demo", width="stretch"):
         reset_demo()
         st.rerun()
     st.caption("Demo: real product range; suppliers, costs, stock and sales are simulated.")
@@ -112,46 +112,124 @@ def status_table(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+# Friendly column names for every table in the app
+LABELS = {
+    "status": "Status", "name": "Product", "category": "Category", "supplier": "Supplier",
+    "stock": "In stock", "target": "Target", "suggested_target": "Suggested target",
+    "sold_1w": "Sold (1 week)", "sold_2w": "Sold (2 weeks)", "sold_4w": "Sold (4 weeks)",
+    "avg_per_week": "Avg / week", "trend": "Trend", "speed": "Speed",
+    "weeks_cover": "Weeks of stock", "stock_value": "Stock value (€)", "order_qty": "Order qty",
+    "unit_cost": "Unit cost (€)", "price": "Price (€)", "line_cost": "Line cost (€)",
+    "sold": "Sold this week", "lost": "Missed sales", "revenue": "Revenue (€)",
+    "excess_units": "Excess units", "reason": "Why",
+}
+
+
+def show_table(df: pd.DataFrame, columns: list[str]) -> None:
+    """Display a table with friendly headings and no index."""
+    view = df[columns].rename(columns=LABELS)
+    st.dataframe(view, hide_index=True, width="stretch")
+
+
+def filter_bar(df: pd.DataFrame, key: str) -> pd.DataFrame:
+    """Search box + category filter used above product lists."""
+    c1, c2 = st.columns([3, 2])
+    text = c1.text_input("Search products", placeholder="e.g. Pineapple, Elfliq, XROS",
+                         key=f"{key}_search")
+    cats = ["All categories"] + sorted(df["category"].unique())
+    cat = c2.selectbox("Category", cats, key=f"{key}_cat")
+    if text:
+        df = df[df["name"].str.contains(text, case=False, na=False)]
+    if cat != "All categories":
+        df = df[df["category"] == cat]
+    return df
+
+
 # -------------------------------------------------------------- dashboard
 
 if page == "Dashboard":
     st.header(f"Dashboard · {week_label(current_week)}")
-    this_week = history[history["week"] == current_week].merge(products[["sku", "price"]], on="sku")
+    st.caption("Click **View** on any card to see the product list behind the number.")
+    this_week = history[history["week"] == current_week].merge(
+        products[["sku", "price", "unit_cost"]], on="sku")
     prev_week = history[history["week"] == current_week - 1]
+    out_df = insights[insights["status"] == "Out of stock"]
+    low_df = insights[insights["status"] == "Low"]
 
-    c = st.columns(5)
-    c[0].metric("Products", len(products))
-    c[1].metric("Out of stock", int((insights["status"] == "Out of stock").sum()))
-    c[2].metric("Low stock", int((insights["status"] == "Low").sum()))
-    c[3].metric("Units sold this week", int(this_week["sold"].sum()),
-                delta=int(this_week["sold"].sum() - prev_week["sold"].sum()))
-    c[4].metric("Stock value (cost)", f"€{insights['stock_value'].sum():,.0f}")
+    if "dash_view" not in st.session_state:
+        st.session_state.dash_view = "Out of stock"
+
+    cards = [
+        ("All products", "📦 Products", f"{len(products)}", None),
+        ("Out of stock", "🔴 Out of stock", f"{len(out_df)}", None),
+        ("Low stock", "🟠 Low stock", f"{len(low_df)}", None),
+        ("Sold this week", "🛒 Units sold this week", f"{int(this_week['sold'].sum())}",
+         int(this_week["sold"].sum() - prev_week["sold"].sum())),
+        ("Stock value", "💶 Stock value (cost)", f"€{insights['stock_value'].sum():,.0f}", None),
+    ]
+    cols = st.columns(5)
+    for col, (view, label, value, delta) in zip(cols, cards):
+        with col.container(border=True):
+            st.metric(label, value, delta=delta)
+            selected = st.session_state.dash_view == view
+            if st.button("Showing ▾" if selected else "View →", key=f"card_{view}",
+                         width="stretch", type="primary" if selected else "secondary"):
+                st.session_state.dash_view = view
+                st.rerun()
 
     lost = int(this_week["lost"].sum())
     if lost:
         st.warning(f"About {lost} sales were missed this week because products were out of stock "
                    f"(≈ €{(this_week['lost'] * this_week['price']).sum():,.0f}).")
 
+    # ---- list behind the selected card
+    view = st.session_state.dash_view
+    st.subheader(view)
+    if view == "All products":
+        df = filter_bar(insights, "dash_all")
+        show_table(status_table(df), ["status", "name", "category", "stock", "target",
+                                      "avg_per_week", "speed"])
+    elif view == "Out of stock":
+        st.caption("These products have nothing on the shelf. Order quantity brings them back to target.")
+        df = filter_bar(out_df.assign(order_qty=out_df["target"]), "dash_out")
+        show_table(df, ["name", "supplier", "avg_per_week", "target", "order_qty"])
+    elif view == "Low stock":
+        st.caption("Stock is below target. Order quantity = target − in stock.")
+        df = filter_bar(low_df.assign(order_qty=low_df["target"] - low_df["stock"]), "dash_low")
+        show_table(df, ["name", "supplier", "stock", "target", "order_qty", "avg_per_week"])
+    elif view == "Sold this week":
+        sold = this_week.merge(insights[["sku", "name", "category"]], on="sku")
+        sold = sold[(sold["sold"] > 0) | (sold["lost"] > 0)].copy()
+        sold["revenue"] = (sold["sold"] * sold["price"]).round(2)
+        sold = sold.sort_values("sold", ascending=False)
+        st.caption(f"{len(sold[sold['sold'] > 0])} products sold this week · revenue "
+                   f"€{sold['revenue'].sum():,.0f}. Missed sales = customers who wanted it "
+                   "but it was out of stock.")
+        df = filter_bar(sold, "dash_sold")
+        show_table(df, ["name", "category", "sold", "lost", "revenue"])
+    else:
+        val = insights[insights["stock"] > 0].sort_values("stock_value", ascending=False)
+        st.caption("Money currently sitting on the shelves, at cost price.")
+        df = filter_bar(val, "dash_val")
+        show_table(df, ["name", "category", "stock", "stock_value", "weeks_cover"])
+
+    st.divider()
     left, right = st.columns([3, 2])
     with left:
         weekly = history.groupby("week", as_index=False)[["sold", "lost"]].sum()
         weekly["Week"] = weekly["week"] + 1
-        fig = px.bar(weekly, x="Week", y=["sold", "lost"], barmode="stack",
+        weekly = weekly.rename(columns={"sold": "Sold", "lost": "Missed sales"})
+        fig = px.bar(weekly, x="Week", y=["Sold", "Missed sales"], barmode="stack",
                      labels={"value": "Units", "variable": ""},
                      title="Units sold vs missed sales per week",
-                     color_discrete_map={"sold": "#2e7d6b", "lost": "#e0a040"})
-        st.plotly_chart(fig, use_container_width=True)
+                     color_discrete_map={"Sold": "#2e7d6b", "Missed sales": "#e0a040"})
+        st.plotly_chart(fig, width="stretch")
     with right:
         top = insights.nlargest(10, "sold_4w")[["name", "sold_4w"]]
         fig = px.bar(top.sort_values("sold_4w"), x="sold_4w", y="name", orientation="h",
                      title="Best sellers (last 4 weeks)", labels={"sold_4w": "Units", "name": ""},
                      color_discrete_sequence=["#2e7d6b"])
-        st.plotly_chart(fig, use_container_width=True)
-
-    st.subheader("Needs attention")
-    attention = insights[insights["status"] != "OK"].sort_values(["status", "name"])
-    st.dataframe(status_table(attention)[["status", "name", "stock", "target", "avg_per_week", "weeks_cover"]],
-                 hide_index=True, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
 
 # ----------------------------------------------------------- weekly order
@@ -171,16 +249,16 @@ elif page == "Weekly order":
         for supplier, lines in orders.groupby("supplier"):
             with st.expander(f"**{supplier}** · {int(lines['order_qty'].sum())} units · "
                              f"€{lines['line_cost'].sum():,.2f}", expanded=True):
-                st.dataframe(lines.drop(columns="supplier"), hide_index=True, use_container_width=True)
+                show_table(lines, ["name", "stock", "target", "order_qty", "unit_cost", "line_cost"])
                 msg = order_message(supplier, lines)
                 st.code(msg, language=None)
                 b1, b2 = st.columns(2)
                 b1.link_button("Send via WhatsApp", f"https://wa.me/?text={quote(msg)}",
-                               use_container_width=True)
+                               width="stretch")
                 email = SUPPLIERS.get(supplier, "")
                 b2.link_button("Send via email",
                                f"mailto:{email}?subject={quote('Stock order')}&body={quote(msg)}",
-                               use_container_width=True)
+                               width="stretch")
 
         st.download_button("Download order as CSV", orders.to_csv(index=False),
                            file_name=f"order_week_{current_week + 1}.csv", mime="text/csv")
@@ -209,7 +287,7 @@ elif page == "Stock count":
     view = latest if category == "All" else latest[latest["category"] == category]
     edited = st.data_editor(
         view[["sku", "name", "opening", "closing"]].rename(columns={"closing": "count"}),
-        disabled=["sku", "name", "opening"], hide_index=True, use_container_width=True,
+        disabled=["sku", "name", "opening"], hide_index=True, width="stretch",
         column_config={"count": st.column_config.NumberColumn("Count on shelf", min_value=0, step=1)},
     )
     if st.button("Save count", type="primary"):
@@ -244,7 +322,7 @@ elif page == "Smart targets":
             changes[["accept", "name", "speed", "avg_per_week", "target", "suggested_target",
                      "change", "reason"]],
             disabled=["name", "speed", "avg_per_week", "target", "suggested_target", "change", "reason"],
-            hide_index=True, use_container_width=True,
+            hide_index=True, width="stretch",
             column_config={"accept": st.column_config.CheckboxColumn("Accept"),
                            "suggested_target": st.column_config.NumberColumn("Suggested")},
         )
@@ -259,7 +337,7 @@ elif page == "Smart targets":
     st.subheader("Edit targets manually")
     manual = st.data_editor(
         products[["sku", "brand", "product", "variant", "target"]],
-        disabled=["sku", "brand", "product", "variant"], hide_index=True, use_container_width=True,
+        disabled=["sku", "brand", "product", "variant"], hide_index=True, width="stretch",
         column_config={"target": st.column_config.NumberColumn("Target", min_value=0, step=1)},
         key="manual_targets",
     )
@@ -272,33 +350,55 @@ elif page == "Smart targets":
 
 elif page == "Product insights":
     st.header("Product insights")
-    name = st.selectbox("Product", insights["name"].tolist())
+    st.caption("Pick a product to see how it sells. Use the filters to narrow the list.")
+    f1, f2 = st.columns(2)
+    cat = f1.selectbox("Category", ["All categories"] + sorted(insights["category"].unique()))
+    pool = insights if cat == "All categories" else insights[insights["category"] == cat]
+    brands = ["All brands"] + sorted(products.loc[products["sku"].isin(pool["sku"]), "brand"].unique())
+    brand = f2.selectbox("Brand", brands)
+    if brand != "All brands":
+        pool = pool[pool["sku"].isin(products.loc[products["brand"] == brand, "sku"])]
+    name = st.selectbox("Product (type to search)", pool["name"].tolist())
     row = insights[insights["name"] == name].iloc[0]
-    c = st.columns(5)
-    c[0].metric("In stock", int(row["stock"]), help=f"Target {int(row['target'])}")
-    c[1].metric("Sold last week", int(row["sold_1w"]))
-    c[2].metric("Last 2 weeks (≈15 days)", int(row["sold_2w"]))
-    c[3].metric("Last 4 weeks (≈month)", int(row["sold_4w"]))
-    c[4].metric("Avg per week", row["avg_per_week"], help=row["trend"])
-    st.markdown(f"**Speed:** {row['speed']} · **Trend:** {row['trend']} · "
-                f"**Status:** {STATUS_ICON[row['status']]} {row['status']} · "
-                f"**Suggested target:** {int(row['suggested_target'])} ({row['reason']})")
 
+    with st.container(border=True):
+        c = st.columns(5)
+        c[0].metric("In stock", int(row["stock"]), help=f"Target {int(row['target'])}")
+        c[1].metric("Sold last week", int(row["sold_1w"]))
+        c[2].metric("Sold last 2 weeks", int(row["sold_2w"]))
+        c[3].metric("Sold last 4 weeks", int(row["sold_4w"]))
+        c[4].metric("Avg per week", row["avg_per_week"])
+        st.markdown(f"**Speed:** {row['speed']} · **Trend:** {row['trend']} · "
+                    f"**Status:** {STATUS_ICON[row['status']]} {row['status']} · "
+                    f"**Suggested target:** {int(row['suggested_target'])}")
+        st.caption(row["reason"])
+
+    period = st.segmented_control("Show sales by", ["Week", "2 weeks", "Month (4 weeks)"],
+                                  default="Week")
+    size = {"Week": 1, "2 weeks": 2, "Month (4 weeks)": 4}.get(period or "Week", 1)
     h = history[history["sku"] == row["sku"]].copy()
-    h["Week"] = h["week"] + 1
-    fig = px.bar(h, x="Week", y=["sold", "lost"], barmode="stack", title="Weekly sales",
-                 labels={"value": "Units", "variable": ""},
-                 color_discrete_map={"sold": "#2e7d6b", "lost": "#e0a040"})
-    st.plotly_chart(fig, use_container_width=True)
-    fig = px.line(h, x="Week", y=["closing", "target"], markers=True,
-                  title="Stock on shelf (end of week) vs target",
-                  labels={"value": "Units", "variable": ""})
-    st.plotly_chart(fig, use_container_width=True)
+    h["period"] = h["week"] // size
+    g = h.groupby("period").agg(Sold=("sold", "sum"), Missed=("lost", "sum"),
+                                Stock=("closing", "last"), Target=("target", "last"),
+                                first=("week", "min"), last=("week", "max")).reset_index()
+    g["Period"] = [f"Wk {a + 1}" if a == b else f"Wk {a + 1}–{b + 1}"
+                   for a, b in zip(g["first"], g["last"])]
+    g = g.rename(columns={"Missed": "Missed sales"})
+    unit = {1: "week", 2: "2 weeks", 4: "month"}[size]
+    fig = px.bar(g, x="Period", y=["Sold", "Missed sales"], barmode="stack",
+                 title=f"Sales per {unit}", labels={"value": "Units", "variable": ""},
+                 color_discrete_map={"Sold": "#2e7d6b", "Missed sales": "#e0a040"})
+    st.plotly_chart(fig, width="stretch")
+    fig = px.line(g, x="Period", y=["Stock", "Target"], markers=True,
+                  title=f"Stock on shelf (end of each {unit}) vs target",
+                  labels={"value": "Units", "variable": ""},
+                  color_discrete_map={"Stock": "#2e7d6b", "Target": "#999999"})
+    st.plotly_chart(fig, width="stretch")
 
     st.subheader("All products")
-    st.dataframe(status_table(insights)[["status", "name", "stock", "sold_1w", "sold_2w", "sold_4w",
-                                         "avg_per_week", "trend", "speed"]],
-                 hide_index=True, use_container_width=True)
+    df = filter_bar(insights, "ins_all")
+    show_table(status_table(df), ["status", "name", "stock", "sold_1w", "sold_2w", "sold_4w",
+                                  "avg_per_week", "trend", "speed"])
 
 
 # --------------------------------------------------------------- overstock
@@ -317,12 +417,11 @@ elif page == "Overstock":
         c[0].metric("Overstocked products", len(over))
         c[1].metric("Excess units", int(over["excess_units"].sum()))
         c[2].metric("Cash tied up (cost)", f"€{over['stock_value'].sum():,.2f}")
-        st.dataframe(
-            over.sort_values("weeks_cover", ascending=False)[
-                ["name", "stock", "avg_per_week", "weeks_cover", "excess_units", "stock_value"]],
-            hide_index=True, use_container_width=True,
-            column_config={"weeks_cover": st.column_config.NumberColumn("Weeks of cover", format="%.0f")},
-        )
+        over = over.sort_values("weeks_cover", ascending=False)
+        over["weeks_cover"] = over["weeks_cover"].map(
+            lambda w: "No recent sales" if w == float("inf") else f"{w:.0f}")
+        over = filter_bar(over, "over")
+        show_table(over, ["name", "stock", "avg_per_week", "weeks_cover", "excess_units", "stock_value"])
         st.markdown("**Ideas:** stop reordering these, ask the supplier about returns or swaps, "
                     "run a bundle or discount, and move them off prime shelf space.")
 
@@ -344,7 +443,7 @@ elif page == "Manual vs Stockvane":
     shown = table.copy()
     for col in shown.columns[:2]:
         shown[col] = shown[col].map(fmt_number)
-    st.dataframe(shown, use_container_width=True)
+    st.dataframe(shown, width="stretch")
 
     man = simulate(base, demand, start, "manual", weeks).groupby("week")["lost"].sum()
     smt = simulate(base, demand, start, "smart", weeks).groupby("week")["lost"].sum()
@@ -352,7 +451,7 @@ elif page == "Manual vs Stockvane":
     fig = px.line(chart, x="Week", y=["Manual", "Stockvane"], markers=True,
                   title="Missed sales per week (units)", labels={"value": "Units", "variable": ""},
                   color_discrete_map={"Manual": "#e0a040", "Stockvane": "#2e7d6b"})
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
     st.info("Stockvane keeps more of the fast sellers on the shelf, so stock value goes up a bit, "
             "but far fewer customers leave without what they came for. Results come from simulated "
             "data and depend on the assumptions in stockvane/data.py.")
