@@ -44,6 +44,15 @@ div[class*="st-key-cardbox_"]:hover .kcard {{
 .kcard .kt {{ font-size: 0.9rem; color: #55625e; }}
 .kcard .kv {{ font-size: 2.1rem; font-weight: 600; color: #1f2a27; line-height: 1.25; margin: 6px 0 4px; }}
 .kcard .ks {{ font-size: 0.85rem; color: #6b7672; }}
+.kbanner {{
+    padding: 14px 18px; border-radius: 12px; font-size: 0.98rem; line-height: 1.45;
+    transition: all .15s ease; min-height: 78px; margin-top: 10px;
+}}
+.kbanner.warn {{ background: #fff7e6; color: #7a5200; border: 1px solid #f3dfb2; }}
+.kbanner.ai {{ background: #eaf2fb; color: #1d4f8a; border: 1px solid #cfe0f3; }}
+.kbanner .go {{ font-weight: 600; text-decoration: underline; white-space: nowrap; }}
+div[class*="st-key-cardbox_"]:hover .kbanner {{ box-shadow: 0 6px 16px rgba(0,0,0,.08); transform: translateY(-1px); }}
+.kbanner.selected {{ outline: 2px solid {GREEN}; }}
 .kcard .up {{ color: #1e8e5a; font-weight: 600; }}
 .kcard .down {{ color: #c0392b; font-weight: 600; }}
 /* Tidy headings */
@@ -195,6 +204,14 @@ def card(key: str, title: str, value: str, sub: str = "", selected: bool = False
         return st.button(f"Open {title}", key=f"cardbtn_{key}", width="stretch")
 
 
+def banner(key: str, html: str, kind: str, selected: bool = False) -> bool:
+    """A clickable alert banner."""
+    with st.container(key=f"cardbox_{key}"):
+        st.markdown(f"<div class='kbanner {kind}{' selected' if selected else ''}'>{html}</div>",
+                    unsafe_allow_html=True)
+        return st.button(f"Open {key}", key=f"cardbtn_{key}", width="stretch")
+
+
 def info_card(col, title: str, value: str, sub: str = "") -> None:
     with col.container(border=True):
         st.caption(title)
@@ -206,7 +223,7 @@ def info_card(col, title: str, value: str, sub: str = "") -> None:
 
 # ---------------------------------------------------------------- sidebar
 
-PAGES = ["📊 Dashboard", "📈 Sales history", "🤖 AI forecast", "🧾 Weekly order",
+PAGES = ["📊 Dashboard", "📈 Sales history", "🔮 AI forecast", "🧾 Weekly order",
          "✏️ Stock count", "🎯 Smart targets", "🔍 Product insights", "📦 Overstock",
          "⚖️ Manual vs Stockvane", "ℹ️ About"]
 
@@ -264,13 +281,25 @@ if page == "📊 Dashboard":
                 st.rerun()
 
     lost = int(this_week["lost"].sum())
-    at_risk = int((insights["stock"] < insights["fc_next"].round()).sum())
+    risk_df = insights[insights["stock"] < insights["fc_next"].round()]
     a1, a2 = st.columns(2)
-    if lost:
-        a1.warning(f"**{lost} sales missed this week** because products were out of stock "
-                   f"(≈ €{(this_week['lost'] * this_week['price']).sum():,.0f}).")
-    a2.info(f"🤖 **AI forecast:** {at_risk} products are likely to run out next week without "
-            "an order. See the AI forecast page.")
+    with a1:
+        if lost and banner(
+                "missed",
+                f"⚠️ <b>{lost} sales missed this week</b> because products were out of stock "
+                f"(≈ €{(this_week['lost'] * this_week['price']).sum():,.0f}). "
+                "<span class='go'>See which →</span>",
+                "warn", selected=st.session_state.dash_view == "Missed sales"):
+            st.session_state.dash_view = "Missed sales"
+            st.rerun()
+    with a2:
+        if banner(
+                "risk",
+                f"🔮 <b>AI forecast:</b> {len(risk_df)} products are likely to run out next week "
+                "without an order. <span class='go'>See which →</span>",
+                "ai", selected=st.session_state.dash_view == "At risk next week"):
+            st.session_state.dash_view = "At risk next week"
+            st.rerun()
 
     view = st.session_state.dash_view
     st.subheader(view)
@@ -296,6 +325,26 @@ if page == "📊 Dashboard":
                    "product that was out of stock.")
         df = filter_bar(sold, "dash_sold")
         show_table(df, ["name", "category", "sold", "lost", "revenue"])
+    elif view == "Missed sales":
+        miss = this_week[this_week["lost"] > 0].merge(insights[["sku", "name", "category",
+                                                                "supplier"]], on="sku")
+        miss["missed_value"] = (miss["lost"] * miss["price"]).round(2)
+        miss = miss.sort_values("lost", ascending=False).rename(
+            columns={"missed_value": "Lost revenue (€)"})
+        st.caption("Customers asked for these products this week, but they were out of stock.")
+        df = filter_bar(miss, "dash_miss")
+        show_table(df, ["name", "supplier", "lost", "Lost revenue (€)"])
+    elif view == "At risk next week":
+        risk = risk_df.copy()
+        risk["fc_range"] = [f"{lo:.0f}–{hi:.0f}" for lo, hi in zip(risk["fc_low"], risk["fc_high"])]
+        risk["fc_next"] = risk["fc_next"].round(1)
+        risk["order_qty"] = (risk["ai_target"] - risk["stock"]).clip(lower=0)
+        risk = risk.sort_values("fc_next", ascending=False)
+        st.caption("Stock on the shelf is lower than the AI expects to sell next week. "
+                   "Order qty brings each product up to its AI target.")
+        df = filter_bar(risk, "dash_risk")
+        show_table(df, ["name", "supplier", "stock", "fc_next", "fc_range", "suggested_target",
+                        "order_qty"])
     else:
         val = insights[insights["stock"] > 0].sort_values("stock_value", ascending=False)
         st.caption("Money currently sitting on the shelves, at cost price.")
@@ -395,7 +444,7 @@ elif page == "📈 Sales history":
 
 # ------------------------------------------------------------- ai forecast
 
-elif page == "🤖 AI forecast":
+elif page == "🔮 AI forecast":
     st.header("AI demand forecast")
     st.caption("A machine learning model predicts how many of each product customers will want "
                "over the next 4 weeks, with a likely range.")

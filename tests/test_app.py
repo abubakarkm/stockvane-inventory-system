@@ -2,7 +2,7 @@
 
 from streamlit.testing.v1 import AppTest
 
-PAGES = ["📊 Dashboard", "📈 Sales history", "🤖 AI forecast", "🧾 Weekly order",
+PAGES = ["📊 Dashboard", "📈 Sales history", "🔮 AI forecast", "🧾 Weekly order",
          "✏️ Stock count", "🎯 Smart targets", "🔍 Product insights", "📦 Overstock",
          "⚖️ Manual vs Stockvane", "ℹ️ About"]
 
@@ -28,7 +28,8 @@ def test_simulate_week_and_apply_targets():
 
 def test_dashboard_cards_and_period_filters():
     at = AppTest.from_file("../app.py", default_timeout=60).run()
-    for key in ["cardbtn_All_products", "cardbtn_Sold_this_week", "cardbtn_Stock_value", "cardbtn_Low_stock"]:
+    for key in ["cardbtn_All_products", "cardbtn_Sold_this_week", "cardbtn_Stock_value", "cardbtn_Low_stock",
+                "cardbtn_risk", "cardbtn_missed"]:
         at.button(key=key).click().run()
         assert not at.exception, key
     at.sidebar.radio[0].set_value("📈 Sales history").run()
