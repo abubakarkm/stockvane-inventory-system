@@ -1,36 +1,140 @@
 sku,category,brand,product,variant,supplier,unit_cost,price,target,base_rate,trend,tier
-SV001,E-liquid,Liffey Labs Salts,Peach Ice,20mg,Greenline Wholesale,2.4,5.99,3,5.88,1.0,fast
-SV002,E-liquid,Liffey Labs Salts,Peach Ice,10mg,Greenline Wholesale,2.4,5.99,3,3.05,1.03,medium
-SV003,E-liquid,Liffey Labs Salts,Blueberry,20mg,Greenline Wholesale,2.4,5.99,3,0.58,0.97,slow
-SV004,E-liquid,Liffey Labs Salts,Blue Razz,20mg,Greenline Wholesale,2.4,5.99,3,6.62,1.0,fast
-SV005,E-liquid,Liffey Labs Salts,Watermelon Ice,20mg,Greenline Wholesale,2.4,5.99,3,4.02,1.0,fast
-SV006,E-liquid,Liffey Labs Salts,Watermelon Ice,10mg,Greenline Wholesale,2.4,5.99,3,3.09,1.03,medium
-SV007,E-liquid,Liffey Labs Salts,Strawberry Kiwi,20mg,Greenline Wholesale,2.4,5.99,3,2.44,1.03,medium
-SV008,E-liquid,Liffey Labs Salts,Lemon Lime,20mg,Greenline Wholesale,2.4,5.99,3,0.11,1.0,very_slow
-SV009,E-liquid,Liffey Labs Salts,Tobacco,20mg,Greenline Wholesale,2.4,5.99,3,0.6,1.03,slow
-SV010,E-liquid,Liffey Labs Salts,Menthol,20mg,Greenline Wholesale,2.4,5.99,3,2.51,1.0,medium
-SV011,E-liquid,Emerald Salts,Mango Ice,20mg,Northpoint Distribution,2.2,5.49,3,5.66,1.0,fast
-SV012,E-liquid,Emerald Salts,Mango Ice,10mg,Northpoint Distribution,2.2,5.49,3,3.09,1.03,medium
-SV013,E-liquid,Emerald Salts,Grape,20mg,Northpoint Distribution,2.2,5.49,3,0.9,1.0,slow
-SV014,E-liquid,Emerald Salts,Cherry Cola,20mg,Northpoint Distribution,2.2,5.49,3,0.09,1.03,very_slow
-SV015,E-liquid,Emerald Salts,Pineapple Ice,20mg,Northpoint Distribution,2.2,5.49,3,1.82,1.03,medium
-SV016,E-liquid,Emerald Salts,Mixed Berry,20mg,Northpoint Distribution,2.2,5.49,3,1.59,1.0,medium
-SV017,E-liquid,Emerald Salts,Cool Mint,20mg,Northpoint Distribution,2.2,5.49,3,0.43,0.97,slow
-SV018,E-liquid,Emerald Salts,Banana Ice,20mg,Northpoint Distribution,2.2,5.49,3,0.14,1.0,very_slow
-SV019,E-liquid,Kestrel Shortfill 50ml,Strawberry Custard,0mg,Harbour Vape Supplies,6.5,14.99,3,1.13,1.03,slow
-SV020,E-liquid,Kestrel Shortfill 50ml,Tobacco Caramel,0mg,Harbour Vape Supplies,6.5,14.99,3,0.15,1.0,very_slow
-SV021,E-liquid,Kestrel Shortfill 50ml,Blackcurrant Ice,0mg,Harbour Vape Supplies,6.5,14.99,3,0.8,1.0,slow
-SV022,E-liquid,Kestrel Shortfill 50ml,Apple Ice,0mg,Harbour Vape Supplies,6.5,14.99,3,0.05,1.0,very_slow
-SV023,Pod kit,Atlas,Pro Kit,Black,Northpoint Distribution,11.5,24.99,3,1.88,1.03,medium
-SV024,Pod kit,Atlas,Pro Kit,Blue,Northpoint Distribution,11.5,24.99,3,0.56,1.0,slow
-SV025,Pod kit,Atlas,Mini Kit,Silver,Northpoint Distribution,11.5,24.99,3,0.7,1.0,slow
-SV026,Pod kit,Atlas,Mini Kit,Pink,Northpoint Distribution,11.5,24.99,3,0.22,0.97,very_slow
-SV027,Pod kit,Corrib,X Kit,Graphite,Greenline Wholesale,13.0,29.99,3,1.81,1.0,medium
-SV028,Pod kit,Corrib,X Kit,Green,Greenline Wholesale,13.0,29.99,3,1.1,1.0,slow
-SV029,Pods & coils,Atlas,Pro Pods 2pk,0.8ohm,Northpoint Distribution,4.2,9.99,3,5.53,1.03,fast
-SV030,Pods & coils,Atlas,Pro Pods 2pk,1.2ohm,Northpoint Distribution,4.2,9.99,3,2.78,1.03,medium
-SV031,Pods & coils,Atlas,Mini Pods 3pk,1.0ohm,Northpoint Distribution,4.2,9.99,3,2.98,1.0,medium
-SV032,Pods & coils,Corrib,X Coils 5pk,0.6ohm,Greenline Wholesale,5.8,12.99,3,2.58,0.97,medium
-SV033,Pods & coils,Corrib,X Coils 5pk,0.9ohm,Greenline Wholesale,5.8,12.99,3,0.81,1.0,slow
-SV034,Pods & coils,Shannon,Mesh Coils 5pk,0.4ohm,Harbour Vape Supplies,6.1,13.99,3,0.69,1.03,slow
-SV035,Pods & coils,Shannon,Mesh Coils 5pk,0.2ohm,Harbour Vape Supplies,6.1,13.99,3,0.17,0.97,very_slow
+SV001,E-liquid,Elfliq,Strawberry Kiwi,20mg,Greenline Wholesale,2.1,5.0,3,5.88,1.0,fast
+SV002,E-liquid,Elfliq,Strawberry Kiwi,10mg,Greenline Wholesale,2.1,5.0,3,6.33,1.03,fast
+SV003,E-liquid,Elfliq,Blueberry Sour Raspberry,20mg,Greenline Wholesale,2.1,5.0,3,4.68,0.97,fast
+SV004,E-liquid,Elfliq,Blueberry Sour Raspberry,10mg,Greenline Wholesale,2.1,5.0,3,3.25,1.0,medium
+SV005,E-liquid,Elfliq,Pineapple Ice,20mg,Greenline Wholesale,2.1,5.0,3,4.02,1.0,fast
+SV006,E-liquid,Elfliq,Pineapple Ice,10mg,Greenline Wholesale,2.1,5.0,3,3.09,1.03,medium
+SV007,E-liquid,Elfliq,Menthol,20mg,Greenline Wholesale,2.1,5.0,3,5.4,1.03,fast
+SV008,E-liquid,Elfliq,Menthol,10mg,Greenline Wholesale,2.1,5.0,3,2.06,1.0,medium
+SV009,E-liquid,Elfliq,Watermelon,20mg,Greenline Wholesale,2.1,5.0,3,2.01,1.03,medium
+SV010,E-liquid,Elfliq,Cherry Cola,20mg,Greenline Wholesale,2.1,5.0,3,2.51,1.0,medium
+SV011,E-liquid,Elfliq,Grape,20mg,Greenline Wholesale,2.1,5.0,3,2.61,1.0,medium
+SV012,E-liquid,Elfliq,Kiwi Passion Fruit Guava,20mg,Greenline Wholesale,2.1,5.0,3,3.09,1.03,medium
+SV013,E-liquid,Elfliq,Mango,20mg,Greenline Wholesale,2.1,5.0,3,2.74,1.0,medium
+SV014,E-liquid,Elfliq,Blue Razz Lemonade,20mg,Greenline Wholesale,2.1,5.0,3,1.93,1.03,medium
+SV015,E-liquid,Elfliq,Snoow Tobacco,20mg,Greenline Wholesale,2.1,5.0,3,1.82,1.03,medium
+SV016,E-liquid,Elfliq,Elfturbo Ice,20mg,Greenline Wholesale,2.1,5.0,3,0.44,1.0,slow
+SV017,E-liquid,Elfliq,Spearmint,20mg,Greenline Wholesale,2.1,5.0,3,0.43,0.97,slow
+SV018,E-liquid,Elfliq,Sour Apple,20mg,Greenline Wholesale,2.1,5.0,3,0.77,1.0,slow
+SV019,E-liquid,Elfliq,Cola,20mg,Greenline Wholesale,2.1,5.0,3,1.13,1.03,slow
+SV020,E-liquid,Elfliq,Triple Melon,20mg,Greenline Wholesale,2.1,5.0,3,0.81,1.0,slow
+SV021,E-liquid,Elfliq,Apple Peach,20mg,Greenline Wholesale,2.1,5.0,3,0.8,1.0,slow
+SV022,E-liquid,Elfliq,Strawberry Raspberry Cherry Ice,20mg,Greenline Wholesale,2.1,5.0,3,0.41,1.0,slow
+SV023,E-liquid,Elfliq,Pink Grapefruit,20mg,Greenline Wholesale,2.1,5.0,3,0.09,1.03,very_slow
+SV024,E-liquid,Elfliq,Banana Ice,20mg,Greenline Wholesale,2.1,5.0,3,0.09,1.0,very_slow
+SV025,E-liquid,Maryliq,Peach Strawberry Watermelon Ice,20mg,Northpoint Distribution,2.6,6.0,3,5.11,1.0,fast
+SV026,E-liquid,Maryliq,Pineapple Mango,20mg,Northpoint Distribution,2.6,6.0,3,6.49,0.97,fast
+SV027,E-liquid,Maryliq,Peach Ice,20mg,Northpoint Distribution,2.6,6.0,3,4.46,1.0,fast
+SV028,E-liquid,Maryliq,Triple Berry Ice,20mg,Northpoint Distribution,2.6,6.0,3,6.64,1.0,fast
+SV029,E-liquid,Maryliq,Blueberry Sour Raspberry,20mg,Northpoint Distribution,2.6,6.0,3,5.53,1.03,fast
+SV030,E-liquid,Maryliq,Pineapple Ice,20mg,Northpoint Distribution,2.6,6.0,3,5.92,1.03,fast
+SV031,E-liquid,Maryliq,Menthol,20mg,Northpoint Distribution,2.6,6.0,3,6.23,1.0,fast
+SV032,E-liquid,Maryliq,Double Apple,20mg,Northpoint Distribution,2.6,6.0,3,2.58,0.97,medium
+SV033,E-liquid,Maryliq,Watermelon Ice,20mg,Northpoint Distribution,2.6,6.0,3,2.52,1.0,medium
+SV034,E-liquid,Maryliq,Blackcurrant Apple,20mg,Northpoint Distribution,2.6,6.0,3,2.22,1.03,medium
+SV035,E-liquid,Maryliq,Strawberry Ice,20mg,Northpoint Distribution,2.6,6.0,3,2.7,0.97,medium
+SV036,E-liquid,Maryliq,Triple Mango,20mg,Northpoint Distribution,2.6,6.0,3,2.28,0.97,medium
+SV037,E-liquid,Maryliq,Cherry Ice,20mg,Northpoint Distribution,2.6,6.0,3,0.66,1.0,slow
+SV038,E-liquid,Maryliq,Triple Melon,20mg,Northpoint Distribution,2.6,6.0,3,1.05,0.97,slow
+SV039,E-liquid,Maryliq,Lemon Lime,20mg,Northpoint Distribution,2.6,6.0,3,0.7,1.0,slow
+SV040,E-liquid,Maryliq,Blueberry Watermelon Lemonade,20mg,Northpoint Distribution,2.6,6.0,3,0.87,1.03,slow
+SV041,E-liquid,Maryliq,Tropical Island,20mg,Northpoint Distribution,2.6,6.0,3,0.88,1.0,slow
+SV042,E-liquid,Maryliq,Red Cherry,20mg,Northpoint Distribution,2.6,6.0,3,0.94,1.0,slow
+SV043,E-liquid,Maryliq,Pink Lemonade,20mg,Northpoint Distribution,2.6,6.0,3,0.52,1.0,slow
+SV044,E-liquid,Maryliq,Citrus Sunrise,20mg,Northpoint Distribution,2.6,6.0,3,0.1,1.0,very_slow
+SV045,E-liquid,Maryliq,Lime Rum,20mg,Northpoint Distribution,2.6,6.0,3,0.13,1.03,very_slow
+SV046,E-liquid,Maryliq,USA Mix,20mg,Northpoint Distribution,2.6,6.0,3,0.24,0.97,very_slow
+SV047,E-liquid,Maryliq,Cherry Lemon Mint,20mg,Northpoint Distribution,2.6,6.0,3,0.09,0.97,very_slow
+SV048,E-liquid,Elux Legend,Blueberry Sour Raspberry,20mg,Harbour Vape Supplies,2.0,5.0,3,2.1,1.0,medium
+SV049,E-liquid,Elux Legend,Pineapple Ice,20mg,Harbour Vape Supplies,2.0,5.0,3,3.25,0.97,medium
+SV050,E-liquid,Elux Legend,Menthol,20mg,Harbour Vape Supplies,2.0,5.0,3,1.76,1.0,medium
+SV051,E-liquid,Elux Legend,Mr Blue,20mg,Harbour Vape Supplies,2.0,5.0,3,1.08,1.0,slow
+SV052,E-liquid,Elux Legend,Tiger Blood,20mg,Harbour Vape Supplies,2.0,5.0,3,1.12,1.03,slow
+SV053,E-liquid,Elux Legend,Gummy Bear,20mg,Harbour Vape Supplies,2.0,5.0,3,0.86,1.0,slow
+SV054,E-liquid,Elux Legend,Pink Lemonade,20mg,Harbour Vape Supplies,2.0,5.0,3,0.55,0.97,slow
+SV055,E-liquid,Elux Legend,Straight Tobacco,20mg,Harbour Vape Supplies,2.0,5.0,3,1.14,1.0,slow
+SV056,E-liquid,Elux Legend,Red Berry Ice,20mg,Harbour Vape Supplies,2.0,5.0,3,0.54,1.0,slow
+SV057,E-liquid,Elux Legend,Blue Razz Cherry,20mg,Harbour Vape Supplies,2.0,5.0,3,1.11,1.03,slow
+SV058,E-liquid,Elux Legend,Fizzy Cherry,20mg,Harbour Vape Supplies,2.0,5.0,3,0.86,1.0,slow
+SV059,E-liquid,Elux Legend,Fresh Mint,20mg,Harbour Vape Supplies,2.0,5.0,3,0.7,1.03,slow
+SV060,E-liquid,Elux Legend,Cola,20mg,Harbour Vape Supplies,2.0,5.0,3,0.59,1.0,slow
+SV061,E-liquid,Elux Legend,Grape,20mg,Harbour Vape Supplies,2.0,5.0,3,0.43,1.03,slow
+SV062,E-liquid,Elux Legend,Strawberry Kiwi,10mg,Harbour Vape Supplies,2.0,5.0,3,0.77,1.03,slow
+SV063,E-liquid,Elux Legend,Blackcurrant Lemonade,10mg,Harbour Vape Supplies,2.0,5.0,3,0.16,1.0,very_slow
+SV064,E-liquid,Elux Legend,Summer Dream,10mg,Harbour Vape Supplies,2.0,5.0,3,0.2,1.0,very_slow
+SV065,E-liquid,Bar Juice 5000,Pineapple Ice,20mg,Harbour Vape Supplies,2.4,6.0,3,1.55,1.0,medium
+SV066,E-liquid,Bar Juice 5000,Watermelon,20mg,Harbour Vape Supplies,2.4,6.0,3,0.42,1.0,slow
+SV067,E-liquid,Bar Juice 5000,Blueberry Watermelon,20mg,Harbour Vape Supplies,2.4,6.0,3,0.5,1.0,slow
+SV068,E-liquid,Bar Juice 5000,White Peach Razz,20mg,Harbour Vape Supplies,2.4,6.0,3,0.93,1.03,slow
+SV069,E-liquid,Bar Juice 5000,Cherry Ice,20mg,Harbour Vape Supplies,2.4,6.0,3,0.74,0.97,slow
+SV070,E-liquid,Bar Juice 5000,Triple Mango,20mg,Harbour Vape Supplies,2.4,6.0,3,1.1,1.0,slow
+SV071,E-liquid,Bar Juice 5000,Mr Blue,20mg,Harbour Vape Supplies,2.4,6.0,3,0.68,0.97,slow
+SV072,E-liquid,Bar Juice 5000,Fresh Mint,20mg,Harbour Vape Supplies,2.4,6.0,3,0.95,1.0,slow
+SV073,E-liquid,Bar Juice 5000,Peach Ice,20mg,Harbour Vape Supplies,2.4,6.0,3,0.68,1.03,slow
+SV074,E-liquid,Bar Juice 5000,Lemon & Lime,20mg,Harbour Vape Supplies,2.4,6.0,3,1.01,1.0,slow
+SV075,E-liquid,Bar Juice 5000,Pear Banana,20mg,Harbour Vape Supplies,2.4,6.0,3,0.23,1.03,very_slow
+SV076,E-liquid,Bar Juice 5000,Orange Zest,20mg,Harbour Vape Supplies,2.4,6.0,3,0.24,0.97,very_slow
+SV077,Pod kit,Lost Mary BM6000,Pineapple Ice,Kit,Northpoint Distribution,7.5,16.0,3,4.02,1.0,fast
+SV078,Pod kit,Lost Mary BM6000,Double Apple,Kit,Northpoint Distribution,7.5,16.0,3,6.43,1.0,fast
+SV079,Pod kit,Lost Mary BM6000,Blueberry Sour Raspberry,Kit,Northpoint Distribution,7.5,16.0,3,4.41,1.03,fast
+SV080,Pod kit,Lost Mary BM6000,Menthol,Kit,Northpoint Distribution,7.5,16.0,3,6.45,1.0,fast
+SV081,Pod kit,Lost Mary BM6000,Triple Mango,Kit,Northpoint Distribution,7.5,16.0,3,1.53,1.03,medium
+SV082,Pod kit,Lost Mary BM6000,Pink Lemonade,Kit,Northpoint Distribution,7.5,16.0,3,3.09,1.0,medium
+SV083,Pod kit,Lost Mary BM6000,Strawberry Ice,Kit,Northpoint Distribution,7.5,16.0,3,2.53,0.97,medium
+SV084,Pod kit,Lost Mary BM6000,Cherry Cola,Kit,Northpoint Distribution,7.5,16.0,3,1.95,1.0,medium
+SV085,Pod kit,Lost Mary BM6000,Watermelon Ice,Kit,Northpoint Distribution,7.5,16.0,3,1.9,1.03,medium
+SV086,Pod kit,Lost Mary BM6000,Blue Razz Lemonade,Kit,Northpoint Distribution,7.5,16.0,3,1.86,1.0,medium
+SV087,Pod kit,Lost Mary BM6000,Juicy Peach,Kit,Northpoint Distribution,7.5,16.0,3,2.19,1.0,medium
+SV088,Pod kit,Lost Mary BM6000,Strawberry Kiwi,Kit,Northpoint Distribution,7.5,16.0,3,2.65,1.03,medium
+SV089,Pod kit,Lost Mary BM6000,Triple Melon,Kit,Northpoint Distribution,7.5,16.0,3,2.18,0.97,medium
+SV090,Pod kit,Lost Mary BM6000,Banana Ice,Kit,Northpoint Distribution,7.5,16.0,3,3.4,1.0,medium
+SV091,Pod kit,Lost Mary BM6000,Lemon Lime,Kit,Northpoint Distribution,7.5,16.0,3,2.39,1.0,medium
+SV092,Pod kit,Lost Mary BM6000,Kiwi Passion Fruit Guava,Kit,Northpoint Distribution,7.5,16.0,3,2.53,1.03,medium
+SV093,Pod kit,Lost Mary BM6000,Fizzy Cherry,Kit,Northpoint Distribution,7.5,16.0,3,2.54,1.03,medium
+SV094,Pod kit,Lost Mary BM6000,Cola,Kit,Northpoint Distribution,7.5,16.0,3,2.99,1.03,medium
+SV095,Pod kit,Lost Mary BM6000,Blueberry,Kit,Northpoint Distribution,7.5,16.0,3,2.66,1.03,medium
+SV096,Pod kit,Lost Mary BM6000,Grape,Kit,Northpoint Distribution,7.5,16.0,3,3.26,1.0,medium
+SV097,Pod kit,Lost Mary BM6000,Strawberry Raspberry Cherry Ice,Kit,Northpoint Distribution,7.5,16.0,3,2.32,1.0,medium
+SV098,Pod kit,Lost Mary BM6000,Miami Mint,Kit,Northpoint Distribution,7.5,16.0,3,0.45,1.03,slow
+SV099,Pod kit,Lost Mary BM6000,Summer Grape,Kit,Northpoint Distribution,7.5,16.0,3,0.74,0.97,slow
+SV100,Pod kit,Lost Mary BM6000,Berry Apple Peach,Kit,Northpoint Distribution,7.5,16.0,3,1.16,1.0,slow
+SV101,Pod kit,Lost Mary BM6000,Blackberry Ice,Kit,Northpoint Distribution,7.5,16.0,3,0.6,1.0,slow
+SV102,Pod kit,Lost Mary BM6000,Raspberry Peach,Kit,Northpoint Distribution,7.5,16.0,3,0.94,1.03,slow
+SV103,Pod kit,Lost Mary BM6000,Triple Berry,Kit,Northpoint Distribution,7.5,16.0,3,0.97,0.97,slow
+SV104,Pod kit,Lost Mary BM6000,Fruit Punch,Kit,Northpoint Distribution,7.5,16.0,3,0.24,1.0,very_slow
+SV105,Pod kit,Lost Mary BM6000,Strawberry Watermelon,Kit,Northpoint Distribution,7.5,16.0,3,0.12,1.0,very_slow
+SV106,Prefilled pods,Lost Mary BM6000 Refill,Pineapple Ice,Pack,Northpoint Distribution,5.0,12.0,3,4.61,1.0,fast
+SV107,Prefilled pods,Lost Mary BM6000 Refill,Double Apple,Pack,Northpoint Distribution,5.0,12.0,3,4.15,1.0,fast
+SV108,Prefilled pods,Lost Mary BM6000 Refill,Blueberry Sour Raspberry,Pack,Northpoint Distribution,5.0,12.0,3,6.75,1.0,fast
+SV109,Prefilled pods,Lost Mary BM6000 Refill,Menthol,Pack,Northpoint Distribution,5.0,12.0,3,6.52,1.0,fast
+SV110,Prefilled pods,Lost Mary BM6000 Refill,Triple Mango,Pack,Northpoint Distribution,5.0,12.0,3,2.71,0.97,medium
+SV111,Prefilled pods,Lost Mary BM6000 Refill,Pink Lemonade,Pack,Northpoint Distribution,5.0,12.0,3,2.46,0.97,medium
+SV112,Prefilled pods,Lost Mary BM6000 Refill,Strawberry Ice,Pack,Northpoint Distribution,5.0,12.0,3,2.82,1.0,medium
+SV113,Prefilled pods,Lost Mary BM6000 Refill,Watermelon Ice,Pack,Northpoint Distribution,5.0,12.0,3,2.11,0.97,medium
+SV114,Prefilled pods,Lost Mary BM6000 Refill,Strawberry Raspberry Cherry Ice,Pack,Northpoint Distribution,5.0,12.0,3,2.43,1.03,medium
+SV115,Prefilled pods,Lost Mary BM6000 Refill,Strawberry Kiwi,Pack,Northpoint Distribution,5.0,12.0,3,2.76,1.0,medium
+SV116,Prefilled pods,Lost Mary BM6000 Refill,Banana Ice,Pack,Northpoint Distribution,5.0,12.0,3,1.87,1.0,medium
+SV117,Prefilled pods,Lost Mary BM6000 Refill,Cherry Cola,Pack,Northpoint Distribution,5.0,12.0,3,1.62,1.0,medium
+SV118,Prefilled pods,Lost Mary BM6000 Refill,Grape,Pack,Northpoint Distribution,5.0,12.0,3,3.03,1.0,medium
+SV119,Prefilled pods,Lost Mary BM6000 Refill,Blueberry,Pack,Northpoint Distribution,5.0,12.0,3,3.13,1.03,medium
+SV120,Prefilled pods,Lost Mary BM6000 Refill,Strawberry Raspberry Blackberry,Pack,Northpoint Distribution,5.0,12.0,3,0.49,1.0,slow
+SV121,Prefilled pods,Lost Mary BM6000 Refill,Raspberry Peach,Pack,Northpoint Distribution,5.0,12.0,3,1.13,1.0,slow
+SV122,Prefilled pods,Lost Mary BM6000 Refill,Berry Apple Peach,Pack,Northpoint Distribution,5.0,12.0,3,1.1,1.03,slow
+SV123,Prefilled pods,Lost Mary BM6000 Refill,Triple Berry,Pack,Northpoint Distribution,5.0,12.0,3,0.82,1.03,slow
+SV124,Prefilled pods,Lost Mary BM6000 Refill,Cherry Ice,Pack,Northpoint Distribution,5.0,12.0,3,0.44,1.03,slow
+SV125,Prefilled pods,Lost Mary BM6000 Refill,Red Apple Ice,Pack,Northpoint Distribution,5.0,12.0,3,0.42,1.0,slow
+SV126,Prefilled pods,Lost Mary BM6000 Refill,Strawberry Watermelon,Pack,Northpoint Distribution,5.0,12.0,3,0.1,0.97,very_slow
+SV127,Pod kit,Vaporesso,XROS 5 Mini,Kit,Atlantic Device Distributors,13.07,28.0,3,2.0,1.03,medium
+SV128,Pod kit,Vaporesso,XROS 4 Mini,Kit,Atlantic Device Distributors,11.67,25.0,3,2.63,0.97,medium
+SV129,Pod kit,Vaporesso,XROS 6 Mini,Kit,Atlantic Device Distributors,14.93,32.0,3,1.58,1.0,medium
+SV130,Pod kit,Vaporesso,XROS 5,Kit,Atlantic Device Distributors,16.33,35.0,3,0.53,1.0,slow
+SV131,Pod kit,Vaporesso,XROS 6,Kit,Atlantic Device Distributors,18.67,40.0,3,0.94,0.97,slow
+SV132,Pod kit,Vaporesso,XROS 4,Kit,Atlantic Device Distributors,14.0,30.0,3,0.65,0.97,slow
+SV133,Pod kit,Vaporesso,XROS Mini Retro,Kit,Atlantic Device Distributors,14.0,30.0,3,1.15,1.03,slow
+SV134,Pod kit,Vaporesso,XROS 3 Mini,Kit,Atlantic Device Distributors,9.33,20.0,3,0.21,1.0,very_slow
+SV135,Pod kit,Vaporesso,XROS 3,Kit,Atlantic Device Distributors,11.67,25.0,3,0.18,1.0,very_slow
+SV136,Pods & coils,Vaporesso,XROS Pods 4pk,0.6ohm,Atlantic Device Distributors,4.5,10.0,3,4.57,1.0,fast
+SV137,Pods & coils,Vaporesso,XROS Pods 4pk,0.8ohm,Atlantic Device Distributors,4.5,10.0,3,2.65,1.0,medium
+SV138,Pods & coils,Vaporesso,XROS Pods 4pk,1.0ohm,Atlantic Device Distributors,4.5,10.0,3,1.04,0.97,slow
+SV139,Pods & coils,Vaporesso,XROS Pods 4pk,1.2ohm,Atlantic Device Distributors,4.5,10.0,3,0.24,1.03,very_slow

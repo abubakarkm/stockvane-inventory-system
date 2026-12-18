@@ -200,12 +200,19 @@ def product_insights(history: pd.DataFrame, products: pd.DataFrame) -> pd.DataFr
             "avg_per_week": round(avg, 2),
             "trend": _trend(sold_2w, prev_2w),
             "weeks_cover": round(cover, 1) if math.isfinite(cover) else None,
-            "speed": speed_class(avg),
+            "speed": _speed_label(avg, int((r["closing"] == 0).sum())),
             "suggested_target": suggested,
             "reason": reason,
             "stock_value": round(stock * p["unit_cost"], 2),
         })
     return pd.DataFrame(out)
+
+
+def _speed_label(avg: float, ran_out: int) -> str:
+    """Speed class, flagging products whose sales are capped by empty shelves."""
+    if ran_out >= 2 and avg >= 2:
+        return "Fast (stock-limited)"
+    return speed_class(avg)
 
 
 def _trend(recent: int, previous: int) -> str:

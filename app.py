@@ -103,7 +103,7 @@ with st.sidebar:
     if st.button("↺ Reset demo", use_container_width=True):
         reset_demo()
         st.rerun()
-    st.caption("Demo data: fictional products and 12 weeks of simulated sales.")
+    st.caption("Demo: real product range; suppliers, costs, stock and sales are simulated.")
 
 
 def status_table(df: pd.DataFrame) -> pd.DataFrame:
@@ -379,7 +379,7 @@ boxes of slow flavours take up space.
 **Inventory methods used:** periodic review, order-up-to level (min/max), safety stock,
 sales velocity, weeks of cover.
 
-**Data.** All products, suppliers and sales in this demo are fictional and simulated.
+**Data.** The product range reflects a specialist vape retailer in Ireland. Suppliers, costs, stock levels and sales are fictional and simulated.
 
 Built by Muhammad Abu Bakar · MSc Procurement and Supply Chain, Griffith College Dublin.
         """

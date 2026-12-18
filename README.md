@@ -8,7 +8,7 @@
 
 Stockvane is a lightweight inventory management tool for small retail businesses that do not have product-level stock tracking in their point-of-sale system. It converts periodic stock counts into sales data, applies a periodic-review replenishment policy, and generates supplier-ready purchase orders.
 
-**Live demo:** _link to be added_
+**Live demo:** [stockvane.streamlit.app](https://stockvane.streamlit.app)
 
 ![Dashboard](docs/dashboard.png)
 
@@ -37,7 +37,7 @@ Many independent retailers record sales at the till without linking them to indi
 - **Stockouts of high-demand products**, resulting in lost sales.
 - **Excess inventory of low-demand products**, which ties up working capital and occupies shelf space needed for faster-moving lines.
 
-Stockvane was developed to address these issues in a specialist retail environment with a large range of low-cost SKUs and frequent replenishment.
+Stockvane was developed to address these issues in a specialist vape retail environment with a large range of low-cost SKUs, many flavour and strength variants, and weekly replenishment.
 
 ## Key Features
 
@@ -83,18 +83,18 @@ SKUs with more than eight weeks of cover and stock above target are flagged as o
 
 ## Simulation Results
 
-Both policies were evaluated over 38 weeks of simulated demand across 35 SKUs, starting from identical inventory positions. The baseline policy holds a fixed target of three units for every SKU.
+Both policies were evaluated over 38 weeks of simulated demand across 139 SKUs, starting from identical inventory positions. The baseline policy holds a fixed target of three units for every SKU.
 
 | Metric | Fixed target (baseline) | Stockvane | Change |
 |---|---:|---:|---:|
-| Fill rate | 59.6% | 92.5% | +32.9 pts |
-| Lost sales (units) | 1,359 | 252 | −81% |
-| SKU-weeks with lost sales | 373 | 113 | −70% |
-| Gross profit | €11,619 | €16,845 | +45% |
-| Inventory turnover (annualised) | 22.8 | 25.6 | +12% |
-| Average inventory value (at cost) | €517 | €659 | +28% |
+| Fill rate | 63.5% | 93.0% | +29.5 pts |
+| Lost sales (units) | 4,610 | 884 | −81% |
+| SKU-weeks with lost sales | 1,289 | 395 | −69% |
+| Gross profit | €46,402 | €66,179 | +43% |
+| Inventory turnover (annualised) | 33.5 | 34.0 | +1% |
+| Average inventory value (at cost) | €1,520 | €2,133 | +40% |
 
-The optimised policy increases average inventory value by reallocating stock towards high-velocity SKUs. Because this inventory sells through faster, turnover improves and lost sales fall substantially.
+The optimised policy holds more inventory overall, concentrated in high-velocity SKUs. Inventory turnover stays broadly unchanged, meaning the additional stock sells through at the same rate, while lost sales fall substantially and gross profit increases.
 
 ![Policy comparison](docs/comparison.png)
 
@@ -144,7 +144,7 @@ The app can be deployed free of charge on [Streamlit Community Cloud](https://sh
 
 ## Data
 
-All products, suppliers, prices and sales in this repository are **fictional**. The product range is modelled on a specialist retail store, and weekly demand is generated using Poisson-distributed sales with product-level demand rates, trends and seasonal effects.
+The product range (139 SKUs across e-liquids, pod kits, BM6000 refill packs and replacement pods) reflects a specialist vape retailer in Ireland, and relative sales velocity per product is based on observed shop-floor demand. Retail prices are approximate. **Suppliers, unit costs, stock levels and sales figures are fictional**, and weekly demand is simulated using Poisson-distributed sales with product-level demand rates, trends and seasonal effects.
 
 To use Stockvane with real data, replace `data/products.csv` with a product list containing the following columns:
 

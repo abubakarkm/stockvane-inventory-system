@@ -1,8 +1,8 @@
-"""Sample product catalogue and simulated weekly demand.
+"""Product catalogue and simulated weekly demand.
 
-All brands, suppliers and quantities here are fictional placeholders used to
-demonstrate the system. Replace data/products.csv with a real product list
-to use the tool for an actual shop.
+The product range reflects a specialist vape retailer in Ireland. Retail
+prices are approximate. Suppliers, unit costs, stock levels and sales are
+fictional and simulated, so no real business data is included.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ HISTORY_WEEKS = 12   # weeks of history generated before "today"
 FUTURE_WEEKS = 26    # weeks available to the "Simulate next week" button
 DEFAULT_TARGET = 3   # the manual rule: keep about 3 of everything
 
-# Speed tiers: (label, low, high) average units sold per week
+# Speed tiers: average units sold per week (low, high)
 TIERS = {
     "fast": (4.0, 7.0),
     "medium": (1.5, 3.5),
@@ -27,41 +27,109 @@ TIERS = {
     "very_slow": (0.05, 0.25),
 }
 
+# Fictional suppliers
 SUPPLIERS = {
     "Greenline Wholesale": "orders@greenline.example",
     "Northpoint Distribution": "sales@northpoint.example",
     "Harbour Vape Supplies": "trade@harbourvape.example",
+    "Atlantic Device Distributors": "trade@atlanticdevices.example",
 }
 
-# (category, brand, supplier, unit cost, retail price, items, tier pattern)
+F, M, S, V = "fast", "medium", "slow", "very_slow"
+
+# (category, brand, supplier, unit cost, retail price, [(product, variant, tier)])
 _CATALOGUE_SPEC = [
-    ("E-liquid", "Liffey Labs Salts", "Greenline Wholesale", 2.40, 5.99,
-     [("Peach Ice", "20mg", "fast"), ("Peach Ice", "10mg", "medium"),
-      ("Blueberry", "20mg", "slow"), ("Blue Razz", "20mg", "fast"),
-      ("Watermelon Ice", "20mg", "fast"), ("Watermelon Ice", "10mg", "medium"),
-      ("Strawberry Kiwi", "20mg", "medium"), ("Lemon Lime", "20mg", "very_slow"),
-      ("Tobacco", "20mg", "slow"), ("Menthol", "20mg", "medium")]),
-    ("E-liquid", "Emerald Salts", "Northpoint Distribution", 2.20, 5.49,
-     [("Mango Ice", "20mg", "fast"), ("Mango Ice", "10mg", "medium"),
-      ("Grape", "20mg", "slow"), ("Cherry Cola", "20mg", "very_slow"),
-      ("Pineapple Ice", "20mg", "medium"), ("Mixed Berry", "20mg", "medium"),
-      ("Cool Mint", "20mg", "slow"), ("Banana Ice", "20mg", "very_slow")]),
-    ("E-liquid", "Kestrel Shortfill 50ml", "Harbour Vape Supplies", 6.50, 14.99,
-     [("Strawberry Custard", "0mg", "slow"), ("Tobacco Caramel", "0mg", "very_slow"),
-      ("Blackcurrant Ice", "0mg", "slow"), ("Apple Ice", "0mg", "very_slow")]),
-    ("Pod kit", "Atlas", "Northpoint Distribution", 11.50, 24.99,
-     [("Pro Kit", "Black", "medium"), ("Pro Kit", "Blue", "slow"),
-      ("Mini Kit", "Silver", "slow"), ("Mini Kit", "Pink", "very_slow")]),
-    ("Pod kit", "Corrib", "Greenline Wholesale", 13.00, 29.99,
-     [("X Kit", "Graphite", "medium"), ("X Kit", "Green", "slow")]),
-    ("Pods & coils", "Atlas", "Northpoint Distribution", 4.20, 9.99,
-     [("Pro Pods 2pk", "0.8ohm", "fast"), ("Pro Pods 2pk", "1.2ohm", "medium"),
-      ("Mini Pods 3pk", "1.0ohm", "medium")]),
-    ("Pods & coils", "Corrib", "Greenline Wholesale", 5.80, 12.99,
-     [("X Coils 5pk", "0.6ohm", "medium"), ("X Coils 5pk", "0.9ohm", "slow")]),
-    ("Pods & coils", "Shannon", "Harbour Vape Supplies", 6.10, 13.99,
-     [("Mesh Coils 5pk", "0.4ohm", "slow"), ("Mesh Coils 5pk", "0.2ohm", "very_slow")]),
+    ("E-liquid", "Elfliq", "Greenline Wholesale", 2.10, 5.00, [
+        ("Strawberry Kiwi", "20mg", F), ("Strawberry Kiwi", "10mg", F),
+        ("Blueberry Sour Raspberry", "20mg", F), ("Blueberry Sour Raspberry", "10mg", M),
+        ("Pineapple Ice", "20mg", F), ("Pineapple Ice", "10mg", M),
+        ("Menthol", "20mg", F), ("Menthol", "10mg", M),
+        ("Watermelon", "20mg", M), ("Cherry Cola", "20mg", M), ("Grape", "20mg", M),
+        ("Kiwi Passion Fruit Guava", "20mg", M), ("Mango", "20mg", M),
+        ("Blue Razz Lemonade", "20mg", M), ("Snoow Tobacco", "20mg", M),
+        ("Elfturbo Ice", "20mg", S), ("Spearmint", "20mg", S), ("Sour Apple", "20mg", S),
+        ("Cola", "20mg", S), ("Triple Melon", "20mg", S), ("Apple Peach", "20mg", S),
+        ("Strawberry Raspberry Cherry Ice", "20mg", S),
+        ("Pink Grapefruit", "20mg", V), ("Banana Ice", "20mg", V),
+    ]),
+    ("E-liquid", "Maryliq", "Northpoint Distribution", 2.60, 6.00, [
+        ("Peach Strawberry Watermelon Ice", "20mg", F), ("Pineapple Mango", "20mg", F),
+        ("Peach Ice", "20mg", F), ("Triple Berry Ice", "20mg", F),
+        ("Blueberry Sour Raspberry", "20mg", F), ("Pineapple Ice", "20mg", F),
+        ("Menthol", "20mg", F),
+        ("Double Apple", "20mg", M), ("Watermelon Ice", "20mg", M),
+        ("Blackcurrant Apple", "20mg", M), ("Strawberry Ice", "20mg", M),
+        ("Triple Mango", "20mg", M),
+        ("Cherry Ice", "20mg", S), ("Triple Melon", "20mg", S), ("Lemon Lime", "20mg", S),
+        ("Blueberry Watermelon Lemonade", "20mg", S), ("Tropical Island", "20mg", S),
+        ("Red Cherry", "20mg", S), ("Pink Lemonade", "20mg", S),
+        ("Citrus Sunrise", "20mg", V), ("Lime Rum", "20mg", V), ("USA Mix", "20mg", V),
+        ("Cherry Lemon Mint", "20mg", V),
+    ]),
+    ("E-liquid", "Elux Legend", "Harbour Vape Supplies", 2.00, 5.00, [
+        ("Blueberry Sour Raspberry", "20mg", M), ("Pineapple Ice", "20mg", M),
+        ("Menthol", "20mg", M),
+        ("Mr Blue", "20mg", S), ("Tiger Blood", "20mg", S), ("Gummy Bear", "20mg", S),
+        ("Pink Lemonade", "20mg", S), ("Straight Tobacco", "20mg", S),
+        ("Red Berry Ice", "20mg", S), ("Blue Razz Cherry", "20mg", S),
+        ("Fizzy Cherry", "20mg", S), ("Fresh Mint", "20mg", S), ("Cola", "20mg", S),
+        ("Grape", "20mg", S), ("Strawberry Kiwi", "10mg", S),
+        ("Blackcurrant Lemonade", "10mg", V), ("Summer Dream", "10mg", V),
+    ]),
+    ("E-liquid", "Bar Juice 5000", "Harbour Vape Supplies", 2.40, 6.00, [
+        ("Pineapple Ice", "20mg", M),
+        ("Watermelon", "20mg", S), ("Blueberry Watermelon", "20mg", S),
+        ("White Peach Razz", "20mg", S), ("Cherry Ice", "20mg", S),
+        ("Triple Mango", "20mg", S), ("Mr Blue", "20mg", S), ("Fresh Mint", "20mg", S),
+        ("Peach Ice", "20mg", S), ("Lemon & Lime", "20mg", S),
+        ("Pear Banana", "20mg", V), ("Orange Zest", "20mg", V),
+    ]),
+    ("Pod kit", "Lost Mary BM6000", "Northpoint Distribution", 7.50, 16.00, [
+        ("Pineapple Ice", "Kit", F), ("Double Apple", "Kit", F),
+        ("Blueberry Sour Raspberry", "Kit", F), ("Menthol", "Kit", F),
+        ("Triple Mango", "Kit", M), ("Pink Lemonade", "Kit", M),
+        ("Strawberry Ice", "Kit", M), ("Cherry Cola", "Kit", M),
+        ("Watermelon Ice", "Kit", M), ("Blue Razz Lemonade", "Kit", M),
+        ("Juicy Peach", "Kit", M), ("Strawberry Kiwi", "Kit", M),
+        ("Triple Melon", "Kit", M), ("Banana Ice", "Kit", M), ("Lemon Lime", "Kit", M),
+        ("Kiwi Passion Fruit Guava", "Kit", M), ("Fizzy Cherry", "Kit", M),
+        ("Cola", "Kit", M), ("Blueberry", "Kit", M), ("Grape", "Kit", M),
+        ("Strawberry Raspberry Cherry Ice", "Kit", M), ("Miami Mint", "Kit", S),
+        ("Summer Grape", "Kit", S), ("Berry Apple Peach", "Kit", S),
+        ("Blackberry Ice", "Kit", S), ("Raspberry Peach", "Kit", S),
+        ("Triple Berry", "Kit", S), ("Fruit Punch", "Kit", V),
+        ("Strawberry Watermelon", "Kit", V),
+    ]),
+    ("Prefilled pods", "Lost Mary BM6000 Refill", "Northpoint Distribution", 5.00, 12.00, [
+        ("Pineapple Ice", "Pack", F), ("Double Apple", "Pack", F),
+        ("Blueberry Sour Raspberry", "Pack", F), ("Menthol", "Pack", F),
+        ("Triple Mango", "Pack", M), ("Pink Lemonade", "Pack", M),
+        ("Strawberry Ice", "Pack", M), ("Watermelon Ice", "Pack", M),
+        ("Strawberry Raspberry Cherry Ice", "Pack", M), ("Strawberry Kiwi", "Pack", M),
+        ("Banana Ice", "Pack", M), ("Cherry Cola", "Pack", M), ("Grape", "Pack", M),
+        ("Blueberry", "Pack", M),
+        ("Strawberry Raspberry Blackberry", "Pack", S), ("Raspberry Peach", "Pack", S),
+        ("Berry Apple Peach", "Pack", S), ("Triple Berry", "Pack", S),
+        ("Cherry Ice", "Pack", S), ("Red Apple Ice", "Pack", S),
+        ("Strawberry Watermelon", "Pack", V),
+    ]),
+    ("Pod kit", "Vaporesso", "Atlantic Device Distributors", 14.00, 30.00, [
+        ("XROS 5 Mini", "Kit", M), ("XROS 4 Mini", "Kit", M), ("XROS 6 Mini", "Kit", M),
+        ("XROS 5", "Kit", S), ("XROS 6", "Kit", S), ("XROS 4", "Kit", S),
+        ("XROS Mini Retro", "Kit", S), ("XROS 3 Mini", "Kit", V), ("XROS 3", "Kit", V),
+    ]),
+    ("Pods & coils", "Vaporesso", "Atlantic Device Distributors", 4.50, 10.00, [
+        ("XROS Pods 4pk", "0.6ohm", F), ("XROS Pods 4pk", "0.8ohm", M),
+        ("XROS Pods 4pk", "1.0ohm", S), ("XROS Pods 4pk", "1.2ohm", V),
+    ]),
 ]
+
+# Approximate retail prices for Vaporesso kits, by model (overrides the default).
+_KIT_PRICES = {
+    "XROS 3": 25.00, "XROS 3 Mini": 20.00, "XROS 4": 30.00, "XROS 4 Mini": 25.00,
+    "XROS 5": 35.00, "XROS 5 Mini": 28.00, "XROS 6": 40.00, "XROS 6 Mini": 32.00,
+    "XROS Mini Retro": 30.00,
+}
 
 
 def build_catalogue(seed: int = 7) -> pd.DataFrame:
@@ -73,6 +141,8 @@ def build_catalogue(seed: int = 7) -> pd.DataFrame:
         for name, variant, tier in items:
             n += 1
             lo, hi = TIERS[tier]
+            item_price = _KIT_PRICES.get(name, price)
+            item_cost = round(item_price * cost / price, 2)
             rows.append({
                 "sku": f"SV{n:03d}",
                 "category": category,
@@ -80,8 +150,8 @@ def build_catalogue(seed: int = 7) -> pd.DataFrame:
                 "product": name,
                 "variant": variant,
                 "supplier": supplier,
-                "unit_cost": cost,
-                "price": price,
+                "unit_cost": item_cost,
+                "price": item_price,
                 "target": DEFAULT_TARGET,
                 # simulation-only columns
                 "base_rate": round(float(rng.uniform(lo, hi)), 2),
