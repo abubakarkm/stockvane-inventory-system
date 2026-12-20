@@ -6,13 +6,19 @@ Column names in uploaded files are matched flexibly (e.g. "Qty", "Quantity",
 
 from __future__ import annotations
 
+from difflib import get_close_matches
+
+import numpy as np
 import pandas as pd
 
 SYNONYMS = {
     "sku": ["sku", "code", "item code", "product code", "plu", "id"],
-    "barcode": ["barcode", "ean", "upc", "gtin", "bar code"],
-    "name": ["name", "product", "product name", "item", "item name", "description"],
-    "qty": ["qty", "quantity", "units", "sold", "quantity sold", "units sold", "count"],
+    "barcode": ["barcode", "ean", "upc", "gtin", "bar code", "item code", "ean code"],
+    "name": ["name", "product", "product name", "item", "item name", "description",
+             "item description", "product description"],
+    "qty": ["qty", "quantity", "units", "sold", "quantity sold", "units sold", "count",
+            "qty delivered", "delivered", "quantity delivered", "received", "qty received",
+            "quantity received", "qty shipped", "shipped"],
     "brand": ["brand", "manufacturer", "make"],
     "category": ["category", "department", "group", "type"],
     "variant": ["variant", "strength", "size", "option"],
@@ -47,7 +53,7 @@ def _full_name(products: pd.DataFrame) -> pd.Series:
             + products["variant"].astype(str)).str.lower().str.strip()
 
 
-def match_products(df: pd.DataFrame, products: pd.DataFrame) -> pd.Series:
+def match_products(df: pd.DataFrame, products: pd.DataFrame, fuzzy: bool = True) -> pd.Series:
     """Return the matching SKU for each row (by barcode, then SKU, then name)."""
     by_barcode = dict(zip(products.get("barcode", pd.Series(dtype=str)).astype(str),
                           products["sku"]))
@@ -65,9 +71,15 @@ def match_products(df: pd.DataFrame, products: pd.DataFrame) -> pd.Series:
             s = str(row["sku"]).strip().lower()
             if s in by_sku:
                 return by_sku[s]
-        if "name" in row and pd.notna(row["name"]):
+        if "name" in row and pd.notna(row["name"]) and str(row["name"]).strip():
             n = " ".join(str(row["name"]).lower().split())
-            return by_name.get(n) or by_short.get(n)
+            hit = by_name.get(n) or by_short.get(n)
+            if hit:
+                return hit
+            # Close spelling (e.g. supplier abbreviations): fuzzy match on full name
+            close = get_close_matches(n, list(by_name), n=1, cutoff=0.82) if fuzzy else []
+            if close:
+                return by_name[close[0]]
         return None
 
     return df.apply(find, axis=1)
@@ -111,7 +123,7 @@ def parse_products(raw: pd.DataFrame, products: pd.DataFrame):
     df["target"] = pd.to_numeric(df["target"], errors="coerce").fillna(3).astype(int)
     df["name"] = (df["brand"].astype(str) + " " + df["product"].astype(str) + " "
                   + df["variant"].astype(str)).str.strip()
-    df["sku_match"] = match_products(df, products)
+    df["sku_match"] = match_products(df, products, fuzzy=False)
     cols = ["brand", "product", "variant", "category", "supplier", "price", "unit_cost", "target"]
     if "barcode" in df:
         df["barcode"] = df["barcode"].astype(str).str.split(".").str[0]
@@ -141,3 +153,28 @@ PRODUCTS_TEMPLATE = pd.DataFrame({
     "Cost": [2.10, 13.00],
     "Target": [3, 2],
 })
+
+
+def sample_delivery_note(lines: pd.DataFrame, products: pd.DataFrame, seed: int) -> pd.DataFrame:
+    """A realistic supplier delivery note for a purchase order, with the usual
+    small problems: a short line, sometimes a missing line or an extra item."""
+    rng = np.random.default_rng(seed)
+    p = products.set_index("sku")
+    rows = []
+    for _, ln in lines.iterrows():
+        qty = int(ln["ordered"])
+        r = rng.random()
+        if r < 0.07:
+            continue                        # line missing from the delivery
+        if r < 0.27 and qty > 1:
+            qty = max(1, qty - int(rng.integers(1, 3)))   # short-delivered
+        info = p.loc[ln["sku"]]
+        rows.append({"Item Code": info["barcode"],
+                     "Description": f"{info['brand']} {info['product']} {info['variant']}".upper(),
+                     "Qty Delivered": qty})
+    if rng.random() < 0.35:                 # an item that wasn't ordered
+        extra = p[~p.index.isin(lines["sku"])].sample(1, random_state=seed).iloc[0]
+        rows.append({"Item Code": extra["barcode"],
+                     "Description": f"{extra['brand']} {extra['product']} {extra['variant']}".upper(),
+                     "Qty Delivered": int(rng.integers(1, 4))})
+    return pd.DataFrame(rows)

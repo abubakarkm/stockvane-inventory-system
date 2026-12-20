@@ -2,8 +2,9 @@
 
 from streamlit.testing.v1 import AppTest
 
-PAGES = ["📊 Dashboard", "📈 Sales history", "🔮 AI forecast", "🧾 Weekly order",
-         "✏️ Stock count", "📥 Import data", "🗂️ Products", "🎯 Smart targets", "🔍 Product insights", "📦 Overstock",
+PAGES = ["📊 Dashboard", "📈 Sales history", "🔮 AI forecast", "🧾 Purchase orders",
+         "🚚 Goods in", "✏️ Stock count", "📥 Import data", "📒 Stock ledger", "🤝 Suppliers",
+         "🗂️ Products", "🎯 Smart targets", "🔍 Product insights", "📦 Overstock",
          "⚖️ Manual vs Stockvane", "ℹ️ About"]
 
 
@@ -61,3 +62,23 @@ def test_scanner_counts_and_shrinkage():
     h = at.session_state.history
     row = h[(h["week"] == h["week"].max()) & (h["sku"] == first["sku"])].iloc[0]
     assert row["closing"] == 3
+
+
+def test_order_receive_and_supplier_performance():
+    at = AppTest.from_file("../app.py", default_timeout=90).run()
+    at.sidebar.radio[0].set_value("🧾 Purchase orders").run()
+    [b for b in at.button if "Approve" in b.label][0].click().run()
+    assert at.session_state.pos and all(p["status"] == "Open" for p in at.session_state.pos)
+    before = at.session_state.history["closing"].sum()
+    at.sidebar.radio[0].set_value("🚚 Goods in").run()
+    at.segmented_control(key="gi_mode").set_value("✍️ Type quantities").run()
+    [b for b in at.button if "Confirm delivery" in b.label][0].click().run()
+    assert not at.exception
+    assert at.session_state.history["closing"].sum() > before
+    assert at.session_state.pos[0]["status"] == "Received"
+    at.sidebar.toggle[0].set_value(True).run()
+    for _ in range(2):
+        [b for b in at.sidebar.button if "Simulate" in b.label][0].click().run()
+    at.sidebar.radio[0].set_value("🤝 Suppliers").run()
+    at.sidebar.radio[0].set_value("📒 Stock ledger").run()
+    assert not at.exception

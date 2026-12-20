@@ -13,12 +13,15 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from stockvane.data import (FUTURE_WEEKS, HISTORY_WEEKS, SUPPLIERS, initial_stock,
+from stockvane.data import (FUTURE_WEEKS, HISTORY_WEEKS, SUPPLIER_RELIABILITY, SUPPLIERS,
+                            initial_stock,
                             load_products, simulate_demand, week_label, week_start)
 from stockvane.engine import (compare_policies, fmt_number, order_list, order_message,
                               order_up_to, product_insights, run_week, simulate)
 from stockvane.forecast import run_forecast
-from stockvane.imports import (PRODUCTS_TEMPLATE, ean13, parse_products, parse_sales)
+from stockvane.imports import (PRODUCTS_TEMPLATE, ean13, parse_products, parse_sales,
+                               sample_delivery_note)
+from stockvane.vision import read_delivery_photo
 
 st.set_page_config(page_title="Stockvane", page_icon="📦", layout="wide")
 
@@ -77,7 +80,22 @@ def reset_demo() -> None:
     history = simulate(products, demand, start, "manual", HISTORY_WEEKS)
     history["epos_sold"] = np.nan   # units sold according to an imported EPOS report
     history["shrink"] = 0           # units missing at count (theft, damage, mistakes)
+    history["goods_in"] = 0         # units received this week on the Goods in page
+    history["adjust"] = 0           # manual adjustments (damaged, returned, ...)
     st.session_state.history = history
+    st.session_state.pos = []       # purchase orders
+    st.session_state.gi_scan = {}
+    # Stock ledger: every movement in or out. Seeded with the last 8 weeks.
+    seed = history[history["week"] > HISTORY_WEEKS - 9]
+    ledger = []
+    for _, r in seed.iterrows():
+        if r["delivered"] > 0:
+            ledger.append({"week": int(r["week"]), "sku": r["sku"], "type": "Goods in",
+                           "qty": int(r["delivered"]), "ref": "Weekly delivery"})
+        if r["sold"] > 0:
+            ledger.append({"week": int(r["week"]), "sku": r["sku"], "type": "Sales",
+                           "qty": -int(r["sold"]), "ref": "Weekly sales"})
+    st.session_state.ledger = ledger
     # Untouched copies used by the Manual vs Stockvane comparison
     st.session_state.base = (products.copy(), demand.copy(), start.copy())
     st.session_state.categories = sorted(products["category"].unique())
@@ -97,6 +115,16 @@ if st.session_state.get("flash"):
 products: pd.DataFrame = st.session_state.products
 history: pd.DataFrame = st.session_state.history
 current_week = int(history["week"].max())
+
+
+def on_order() -> pd.Series:
+    """Units ordered but not yet received, per SKU (open purchase orders)."""
+    q = {}
+    for po in st.session_state.pos:
+        if po["status"] == "Open":
+            for ln in po["lines"]:
+                q[ln["sku"]] = q.get(ln["sku"], 0) + ln["ordered"]
+    return pd.Series(q, dtype=float)
 
 
 @st.cache_data(show_spinner="Training the AI forecasting model…")
@@ -121,7 +149,8 @@ insights["reason"] = [
     for n, lo, hi in zip(insights["fc_next"], insights["fc_low"], insights["fc_high"])
 ]
 insights = insights.merge(products[["sku", "barcode"]], on="sku")
-orders = order_list(insights, products)
+insights["on_order"] = insights["sku"].map(on_order()).fillna(0).astype(int)
+orders = order_list(insights.assign(stock=insights["stock"] + insights["on_order"]), products)
 
 
 # ------------------------------------------------------- product changes
@@ -156,7 +185,8 @@ def add_products(new: pd.DataFrame, opening_stock: int = 0) -> int:
     hist = st.session_state.history
     weeks = sorted(hist["week"].unique())
     rows = pd.DataFrame([(w, sku) for w in weeks for sku in new["sku"]], columns=["week", "sku"])
-    for col in ["opening", "delivered", "demand", "sold", "lost", "closing", "ordered", "shrink"]:
+    for col in ["opening", "delivered", "demand", "sold", "lost", "closing", "ordered", "shrink",
+                "goods_in", "adjust"]:
         rows[col] = 0
     rows["target"] = rows["sku"].map(dict(zip(new["sku"], new["target"])))
     rows["epos_sold"] = np.nan
@@ -198,15 +228,21 @@ def apply_counts(counts: dict) -> None:
         mask = (h["week"] == wk) & (h["sku"] == sku)
         if not mask.any():
             continue
-        opening = int(h.loc[mask, "opening"].iloc[0])
+        available = int(h.loc[mask, ["opening", "goods_in", "adjust"]].sum(axis=1).iloc[0])
         epos = h.loc[mask, "epos_sold"].iloc[0]
+        before = int(h.loc[mask, "closing"].iloc[0])
         count = int(count)
         if pd.notna(epos):
-            sold = min(int(epos), opening)
-            h.loc[mask, "shrink"] = max(0, opening - sold - count)
+            sold = min(int(epos), available)
+            shrink = max(0, available - sold - count)
+            h.loc[mask, "shrink"] = shrink
+            log(wk, sku, "Shrinkage", -shrink, "Stock count")
+            log(wk, sku, "Count correction", count - (before - shrink), "Stock count")
         else:
-            sold = max(0, opening - count)
+            old_sold = int(h.loc[mask, "sold"].iloc[0])
+            sold = max(0, available - count)
             h.loc[mask, "shrink"] = 0
+            log(wk, sku, "Sales (from count)", -(sold - old_sold), "Stock count")
         h.loc[mask, "sold"] = sold
         h.loc[mask, "closing"] = count
     st.session_state.history = h
@@ -219,8 +255,59 @@ def find_by_code(code: str):
     return None if hit.empty else hit.iloc[0]
 
 
+def log(week: int, sku: str, kind: str, qty: int, ref: str) -> None:
+    """Add a movement to the stock ledger."""
+    if qty:
+        st.session_state.ledger.append({"week": int(week), "sku": sku, "type": kind,
+                                        "qty": int(qty), "ref": ref})
+
+
+def create_pos(lines: pd.DataFrame, week: int, how: str) -> list[str]:
+    """Create one purchase order per supplier from order lines (sku, supplier, order_qty)."""
+    ids = []
+    for supplier, g in lines.groupby("supplier"):
+        po_id = f"PO-{week_start(week):%y%m%d}-{len(st.session_state.pos) + 1:03d}"
+        st.session_state.pos.append({
+            "id": po_id, "supplier": supplier, "created_week": int(week), "status": "Open",
+            "how": how, "received_week": None,
+            "lines": [{"sku": r["sku"], "ordered": int(r["order_qty"]), "received": 0}
+                      for _, r in g.iterrows()],
+        })
+        ids.append(po_id)
+    return ids
+
+
+def close_po(po: dict, received: dict, week: int) -> None:
+    for ln in po["lines"]:
+        ln["received"] = int(received.get(ln["sku"], 0))
+    full = all(ln["received"] >= ln["ordered"] for ln in po["lines"])
+    po["status"] = "Received" if full else "Part received"
+    po["received_week"] = int(week)
+
+
+def receive_goods(received: dict, ref: str, po: dict | None = None) -> None:
+    """Book received units into this week's stock, close the PO, log the ledger."""
+    h = st.session_state.history
+    wk = int(h["week"].max())
+    for sku, q in received.items():
+        q = int(q)
+        if q <= 0:
+            continue
+        m = (h["week"] == wk) & (h["sku"] == sku)
+        if not m.any():
+            continue
+        h.loc[m, "goods_in"] += q
+        h.loc[m, "delivered"] += q
+        h.loc[m, "closing"] += q
+        log(wk, sku, "Goods in", q, ref)
+    st.session_state.history = h
+    if po is not None:
+        close_po(po, received, wk)
+
+
 def simulate_next_week() -> None:
-    """Deliver the approved order, then run a week of (simulated) customer demand."""
+    """Run a week of (simulated) customer demand. With automatic ordering on, the
+    order is placed and received first, with the supplier's usual short deliveries."""
     hist = st.session_state.history
     w = int(hist["week"].max()) + 1
     if w >= st.session_state.demand.shape[0]:
@@ -233,13 +320,34 @@ def simulate_next_week() -> None:
         st.session_state.products = prods
     last = hist[hist["week"] == w - 1].set_index("sku").loc[prods["sku"]]
     closing_prev = last["closing"].to_numpy()
+    delivered = np.zeros(len(prods), dtype=int)
 
     if st.session_state.auto_mode or st.session_state.ai_autopilot:
-        delivered = order_up_to(closing_prev, prods["target"].to_numpy())
-    elif st.session_state.approved is not None:
-        delivered = st.session_state.approved
-    else:
-        delivered = np.zeros(len(prods), dtype=int)
+        oo = on_order().reindex(prods["sku"]).fillna(0).to_numpy()
+        qty = np.maximum(0, order_up_to(closing_prev, prods["target"].to_numpy()) - oo).astype(int)
+        lines = prods.assign(order_qty=qty)[qty > 0]
+        how = "AI autopilot" if st.session_state.ai_autopilot else "Auto-approved"
+        create_pos(lines, w - 1, how)
+        # The supplier delivers every open order, with its usual short or missing lines.
+        rng = np.random.default_rng(w)
+        for po in [p for p in st.session_state.pos if p["status"] == "Open"]:
+            rel = SUPPLIER_RELIABILITY.get(po["supplier"], 0.95)
+            got = {}
+            for ln in po["lines"]:
+                r, q = rng.random(), ln["ordered"]
+                if r < (1 - rel) * 0.5:
+                    q = 0                                   # line missing
+                elif r < (1 - rel) * 2.5 and q > 1:
+                    q = q - 1                               # short by one
+                got[ln["sku"]] = q
+            close_po(po, got, w)
+            for sku, q in got.items():
+                log(w, sku, "Goods in", q, po["id"])
+        idx = {sku: i for i, sku in enumerate(prods["sku"])}
+        for po in st.session_state.pos:
+            if po["received_week"] == w:
+                for ln in po["lines"]:
+                    delivered[idx[ln["sku"]]] += ln["received"]
 
     opening = closing_prev + delivered
     demand = st.session_state.demand[w]
@@ -249,10 +357,11 @@ def simulate_next_week() -> None:
         "week": w, "sku": prods["sku"].to_numpy(), "opening": opening,
         "delivered": delivered, "demand": demand, "sold": sold, "lost": lost,
         "closing": closing, "target": target, "ordered": order_up_to(closing, target),
-        "epos_sold": np.nan, "shrink": 0,
+        "epos_sold": np.nan, "shrink": 0, "goods_in": 0, "adjust": 0,
     })
+    for sku, q in zip(prods["sku"], sold):
+        log(w, sku, "Sales", -int(q), "Weekly sales")
     st.session_state.history = pd.concat([hist, new_rows], ignore_index=True)
-    st.session_state.approved = None
 
 
 # ---------------------------------------------------------------- helpers
@@ -334,8 +443,9 @@ def info_card(col, title: str, value: str, sub: str = "") -> None:
 
 # ---------------------------------------------------------------- sidebar
 
-PAGES = ["📊 Dashboard", "📈 Sales history", "🔮 AI forecast", "🧾 Weekly order",
-         "✏️ Stock count", "📥 Import data", "🗂️ Products", "🎯 Smart targets", "🔍 Product insights", "📦 Overstock",
+PAGES = ["📊 Dashboard", "📈 Sales history", "🔮 AI forecast", "🧾 Purchase orders",
+         "🚚 Goods in", "✏️ Stock count", "📥 Import data", "📒 Stock ledger", "🤝 Suppliers",
+         "🗂️ Products", "🎯 Smart targets", "🔍 Product insights", "📦 Overstock",
          "⚖️ Manual vs Stockvane", "ℹ️ About"]
 
 with st.sidebar:
@@ -639,12 +749,14 @@ elif page == "🔮 AI forecast":
 
 # ----------------------------------------------------------- weekly order
 
-elif page == "🧾 Weekly order":
-    st.header("Weekly order")
-    st.caption(f"{week_label(current_week)} · Order quantity = target − current stock, "
-               "grouped by supplier.")
+elif page == "🧾 Purchase orders":
+    st.header("Purchase orders")
+    st.caption(f"{week_label(current_week)} · Suggested order = target − (stock + already on order), "
+               "grouped by supplier. Approve to create purchase orders, then record the "
+               "delivery on Goods in.")
     if orders.empty:
-        st.success("Nothing to order this week. Every product is at or above its target.")
+        st.success("Nothing to order this week. Every product is at or above its target, "
+                   "counting what's already on order.")
     else:
         k = st.columns(3)
         info_card(k[0], "Products to order", f"{len(orders)}")
@@ -653,7 +765,7 @@ elif page == "🧾 Weekly order":
 
         for supplier, lines in orders.groupby("supplier"):
             with st.expander(f"**{supplier}** · {int(lines['order_qty'].sum())} units · "
-                             f"€{lines['line_cost'].sum():,.2f}", expanded=True):
+                             f"€{lines['line_cost'].sum():,.2f}", expanded=False):
                 show_table(lines, ["name", "stock", "target", "order_qty", "unit_cost", "line_cost"])
                 msg = order_message(supplier, lines)
                 st.code(msg, language=None)
@@ -665,20 +777,305 @@ elif page == "🧾 Weekly order":
                                f"mailto:{email}?subject={quote('Stock order')}&body={quote(msg)}",
                                width="stretch")
 
-        st.download_button("Download order as CSV", orders.to_csv(index=False),
+        c1, c2 = st.columns(2)
+        c1.download_button("Download order as CSV", orders.to_csv(index=False),
                            file_name=f"order_{week_start(current_week):%Y-%m-%d}.csv",
-                           mime="text/csv")
+                           mime="text/csv", width="stretch")
         if st.session_state.auto_mode or st.session_state.ai_autopilot:
-            st.info("Automatic ordering is on: this order is approved when the next week runs.")
-        elif st.session_state.approved is not None:
-            st.success("Order approved. It will arrive before next week opens.")
-        elif st.button("✅ Approve order", type="primary"):
-            approved = pd.Series(0, index=products["sku"])
-            approved.loc[orders["sku"]] = orders["order_qty"].to_numpy()
-            st.session_state.approved = approved.to_numpy()
+            st.info("Automatic ordering is on: orders are created and received when the next "
+                    "week runs.")
+        elif c2.button("✅ Approve and create purchase orders", type="primary", width="stretch"):
+            ids = create_pos(orders, current_week, "Approved")
+            st.session_state.flash = f"Created {len(ids)} purchase orders. Record deliveries on Goods in."
             st.rerun()
+
+    st.subheader("Purchase order log")
+    pos = st.session_state.pos
+    if not pos:
+        st.caption("No purchase orders yet.")
+    else:
+        names = insights.set_index("sku")["name"]
+        log_df = pd.DataFrame([{
+            "PO": p["id"], "Supplier": p["supplier"], "Created": week_label(p["created_week"]),
+            "Status": {"Open": "🟡 Open", "Received": "🟢 Received",
+                       "Part received": "🟠 Part received"}[p["status"]],
+            "Lines": len(p["lines"]), "Units ordered": sum(l["ordered"] for l in p["lines"]),
+            "Units received": sum(l["received"] for l in p["lines"]),
+            "How": p["how"],
+        } for p in reversed(pos)])
+        st.dataframe(log_df, hide_index=True, width="stretch")
+        pick = st.selectbox("View a purchase order", [p["id"] for p in reversed(pos)], key="po_view")
+        po = next(p for p in pos if p["id"] == pick)
+        st.dataframe(pd.DataFrame([{"Product": names.get(l["sku"], l["sku"]), "Ordered": l["ordered"],
+                                    "Received": l["received"]} for l in po["lines"]]),
+                     hide_index=True, width="stretch")
+
+
+# --------------------------------------------------------------- goods in
+
+elif page == "🚚 Goods in":
+    st.header("Goods in")
+    st.caption("Record a delivery. Stockvane checks it against the purchase order, flags short, "
+               "missing and extra items, and adds the stock.")
+    open_pos = [p for p in st.session_state.pos if p["status"] == "Open"]
+    names = insights.set_index("sku")["name"]
+    options = [f"{p['id']} · {p['supplier']}" for p in open_pos] + ["No purchase order"]
+    if not open_pos:
+        st.info("No open purchase orders. Approve one on the Purchase orders page, or record a "
+                "delivery without an order below.")
+    choice = choose("Which delivery?", options, key="gi_po")
+    po = next((p for p in open_pos if choice.startswith(p["id"])), None)
+    ordered = ({l["sku"]: l["ordered"] for l in po["lines"]} if po else {})
+
+    mode = choose("How do you want to enter it?",
+                  ["📄 Upload Excel/CSV", "✍️ Type quantities", "🔫 Scan items", "📷 Photo of delivery note"],
+                  key="gi_mode")
+    received: dict | None = None
+    ref = po["id"] if po else "Delivery without PO"
+
+    if mode.startswith("📄"):
+        st.markdown("Upload the delivery note or invoice as **Excel or CSV**. Lines are matched by "
+                    "barcode/item code or description, so supplier spellings are fine.")
+        if po:
+            sample = sample_delivery_note(pd.DataFrame(po["lines"]), products,
+                                          seed=int(po["id"][-3:]))
+            st.download_button("⬇️ Download a sample delivery note for this order",
+                               sample.to_csv(index=False), f"{po['id']}_delivery_note.csv", "text/csv")
+        up = st.file_uploader("Delivery note (Excel or CSV)", type=["csv", "xlsx"], key="gi_file")
+        if up is not None:
+            try:
+                raw = pd.read_csv(up) if up.name.endswith(".csv") else pd.read_excel(up)
+                got, unmatched = parse_sales(raw, products)
+                received = dict(zip(got["sku"], got["qty"]))
+                ref = f"{ref} · {up.name}"
+                if len(unmatched):
+                    st.warning(f"{len(unmatched)} lines didn't match a product. Add them on the "
+                               "Products page, or record them by typing quantities.")
+                    st.dataframe(unmatched, hide_index=True)
+            except Exception as e:  # noqa: BLE001
+                st.error(f"Couldn't read that file: {e}")
+
+    elif mode.startswith("✍️"):
+        if po:
+            st.markdown("Ordered quantities are filled in. Change any line that arrived "
+                        "different.")
+            base = pd.DataFrame([{"sku": s_, "Product": names.get(s_, s_), "Ordered": q,
+                                  "Received": q} for s_, q in ordered.items()])
         else:
-            st.caption("If the order isn't approved, nothing gets delivered next week.")
+            cat = choose("Category", ["All"] + sorted(insights["category"].unique()), key="gi_cat")
+            pool = insights if cat == "All" else insights[insights["category"] == cat]
+            base = pd.DataFrame({"sku": pool["sku"], "Product": pool["name"], "Ordered": 0,
+                                 "Received": 0})
+        ed = st.data_editor(base, hide_index=True, width="stretch", key=f"gi_edit_{choice}",
+                            disabled=["sku", "Product", "Ordered"],
+                            column_config={"sku": None, "Received": st.column_config.NumberColumn(
+                                "Received", min_value=0, step=1)})
+        received = {r["sku"]: int(r["Received"]) for _, r in ed.iterrows() if r["Received"] > 0}
+
+    elif mode.startswith("🔫"):
+        def on_gi_scan():
+            code = st.session_state.gi_box
+            st.session_state.gi_box = ""
+            prod = find_by_code(code) if code.strip() else None
+            if prod is None:
+                if code.strip():
+                    st.session_state.gi_msg = ("error", f"Barcode {code.strip()} not found.")
+                return
+            st.session_state.gi_scan[prod["sku"]] = st.session_state.gi_scan.get(prod["sku"], 0) + 1
+            st.session_state.gi_msg = ("ok", f"{prod['brand']} {prod['product']} {prod['variant']} · "
+                                       f"{st.session_state.gi_scan[prod['sku']]} received")
+
+        st.info("Click the box and scan each item as you unpack the delivery. Each scan adds 1.")
+        st.text_input("Scan here", key="gi_box", on_change=on_gi_scan, placeholder="Waiting for scan…")
+        msg = st.session_state.get("gi_msg")
+        if msg:
+            (st.success if msg[0] == "ok" else st.error)(msg[1])
+        received = dict(st.session_state.gi_scan)
+        if received and st.button("Clear scans"):
+            st.session_state.gi_scan = {}
+            st.session_state.gi_msg = None
+            st.rerun()
+
+    else:
+        st.markdown("Take a photo of the paper delivery note. **AI reads the product lines and "
+                    "quantities**, then you check them before confirming.")
+        try:
+            api_key = st.secrets.get("ANTHROPIC_API_KEY", "")
+        except Exception:  # noqa: BLE001 - no secrets file
+            api_key = ""
+        photo = st.file_uploader("Photo of delivery note", type=["jpg", "jpeg", "png", "webp"],
+                                 key="gi_photo")
+        if not api_key:
+            st.warning("Photo reading needs an AI API key. Add **ANTHROPIC_API_KEY** in the app's "
+                       "Streamlit secrets (Manage app → Settings → Secrets) and set a spending "
+                       "limit. Until then, use Excel/CSV, typing or scanning.")
+        elif photo is not None:
+            if st.button("🔮 Read delivery note"):
+                with st.spinner("Reading the delivery note…"):
+                    try:
+                        st.session_state.gi_photo_df = read_delivery_photo(
+                            photo.getvalue(), photo.type, api_key)
+                    except Exception as e:  # noqa: BLE001
+                        st.error(f"Couldn't read the photo: {e}")
+            if st.session_state.get("gi_photo_df") is not None:
+                df = st.data_editor(st.session_state.gi_photo_df, num_rows="dynamic",
+                                    hide_index=True, width="stretch", key="gi_photo_edit")
+                got, unmatched = parse_sales(df, products)
+                received = dict(zip(got["sku"], got["qty"]))
+                ref = f"{ref} · photo"
+                if len(unmatched):
+                    st.warning(f"{len(unmatched)} lines didn't match a product. Fix the name above.")
+
+    # ---- check against the order and confirm
+    if received is not None and (received or ordered):
+        skus = list(dict.fromkeys(list(ordered) + list(received)))
+        chk = pd.DataFrame({"sku": skus})
+        chk["Product"] = chk["sku"].map(names)
+        chk["Ordered"] = chk["sku"].map(ordered).fillna(0).astype(int)
+        chk["Received"] = chk["sku"].map(received).fillna(0).astype(int)
+        chk["Difference"] = chk["Received"] - chk["Ordered"]
+        chk["Check"] = np.select(
+            [chk["Ordered"] == 0, chk["Received"] == 0, chk["Difference"] < 0,
+             chk["Difference"] > 0],
+            ["🟣 Not ordered", "🔴 Missing", "🟠 Short", "🔵 Over"], "✅ Complete")
+        st.subheader("Delivery check")
+        k = st.columns(4)
+        info_card(k[0], "Units received", f"{int(chk['Received'].sum())}",
+                  f"of {int(chk['Ordered'].sum())} ordered" if po else "")
+        info_card(k[1], "Short or missing lines",
+                  f"{int(chk['Check'].str.contains('Short|Missing').sum())}")
+        info_card(k[2], "Extra / not ordered", f"{int(chk['Check'].str.contains('Not ordered|Over').sum())}")
+        fill = chk["Received"].clip(upper=chk["Ordered"]).sum() / max(chk["Ordered"].sum(), 1)
+        info_card(k[3], "Fill rate", f"{fill:.0%}" if po else "—")
+        st.dataframe(chk.drop(columns="sku").sort_values("Check"), hide_index=True, width="stretch")
+        problems = chk[chk["Check"] != "✅ Complete"]
+        if po and len(problems):
+            lines_txt = "\n".join(f"- {r['Product']}: ordered {r['Ordered']}, received {r['Received']}"
+                                  for _, r in problems.iterrows())
+            claim = (f"Hi {po['supplier']}, we received order {po['id']} with these differences:\n"
+                     f"{lines_txt}\nCould you send the missing items or credit them? Thanks.")
+            with st.expander("✉️ Message to supplier about the differences"):
+                st.code(claim, language=None)
+                st.link_button("Send via email", f"mailto:{SUPPLIERS.get(po['supplier'], '')}?subject="
+                               f"{quote('Delivery ' + po['id'])}&body={quote(claim)}")
+        if st.button("✅ Confirm delivery and add to stock", type="primary"):
+            receive_goods(received, ref, po)
+            st.session_state.gi_scan = {}
+            st.session_state.gi_msg = None
+            st.session_state.gi_photo_df = None
+            st.session_state.flash = (f"Delivery recorded: {sum(received.values())} units added to "
+                                      "stock.")
+            st.rerun()
+
+
+# ------------------------------------------------------------ stock ledger
+
+elif page == "📒 Stock ledger":
+    st.header("Stock ledger")
+    st.caption("Every movement in and out of stock: deliveries, sales, adjustments, counts and "
+               "shrinkage. Stock on hand = what came in − what went out.")
+    led = pd.DataFrame(st.session_state.ledger)
+    names = insights.set_index("sku")["name"]
+    if led.empty:
+        st.caption("No movements yet.")
+    else:
+        led["Product"] = led["sku"].map(names)
+        led["Week"] = led["week"].map(week_label)
+        weeks_back = choose("Show", ["This week", "Last 4 weeks", "Last 8 weeks"], key="lg_range")
+        n = {"This week": 1, "Last 4 weeks": 4, "Last 8 weeks": 8}[weeks_back]
+        led = led[led["week"] > current_week - n]
+        kinds = choose("Movement type", ["All", "Goods in", "Sales", "Adjustments & counts"],
+                       key="lg_type")
+        if kinds == "Goods in":
+            led = led[led["type"] == "Goods in"]
+        elif kinds == "Sales":
+            led = led[led["type"].str.startswith("Sales")]
+        elif kinds == "Adjustments & counts":
+            led = led[~led["type"].isin(["Goods in"]) & ~led["type"].str.startswith("Sales")]
+        text = st.text_input("Search products", placeholder="Type a name or scan a barcode",
+                             key="lg_search")
+        if text:
+            led = led[led["Product"].str.contains(text, case=False, na=False, regex=False)]
+        k = st.columns(3)
+        info_card(k[0], "Units in", f"{int(led.loc[led['qty'] > 0, 'qty'].sum()):,}")
+        info_card(k[1], "Units out", f"{int(-led.loc[led['qty'] < 0, 'qty'].sum()):,}")
+        info_card(k[2], "Movements", f"{len(led):,}")
+        st.dataframe(led.iloc[::-1][["Week", "Product", "type", "qty", "ref"]].rename(
+            columns={"type": "Movement", "qty": "Qty (+ in / − out)", "ref": "Reference"}),
+            hide_index=True, width="stretch")
+
+    with st.expander("➕ Record an adjustment (damaged, returned, expired…)"):
+        prod = st.selectbox("Product (type to search)", insights["name"].tolist(), key="adj_prod")
+        reason = choose("Reason", ["Damaged", "Expired", "Returned to supplier", "Customer return",
+                                   "Other"], key="adj_reason")
+        qty = st.number_input("Units", min_value=1, step=1, value=1, key="adj_qty")
+        if st.button("Save adjustment", type="primary"):
+            sku = insights.loc[insights["name"] == prod, "sku"].iloc[0]
+            sign = 1 if reason == "Customer return" else -1
+            h = st.session_state.history
+            m = (h["week"] == current_week) & (h["sku"] == sku)
+            change = sign * int(qty)
+            if sign < 0:
+                change = -min(int(qty), int(h.loc[m, "closing"].iloc[0]))
+            h.loc[m, "adjust"] += change
+            h.loc[m, "closing"] += change
+            st.session_state.history = h
+            log(current_week, sku, f"Adjustment: {reason}", change, "Manual")
+            st.session_state.flash = f"Adjustment saved: {change:+d} {prod}."
+            st.rerun()
+
+
+# --------------------------------------------------------------- suppliers
+
+elif page == "🤝 Suppliers":
+    st.header("Supplier performance")
+    st.caption("How reliably each supplier delivers what was ordered, from received purchase "
+               "orders. Turn on auto-ordering and simulate a few weeks to build up history.")
+    done = [p for p in st.session_state.pos if p["status"] != "Open"]
+    open_n = sum(p["status"] == "Open" for p in st.session_state.pos)
+    if not done:
+        st.info("No received purchase orders yet. Approve an order and record the delivery on "
+                "Goods in, or turn on Auto-approve orders and click Simulate next week a few times.")
+    else:
+        rows = []
+        for p in done:
+            for l in p["lines"]:
+                rows.append({"supplier": p["supplier"], "po": p["id"], "ordered": l["ordered"],
+                             "received": l["received"],
+                             "lead": p["received_week"] - p["created_week"]})
+        d = pd.DataFrame(rows)
+        d["filled"] = d[["ordered", "received"]].min(axis=1)
+        d["complete"] = d["received"] >= d["ordered"]
+        perf = d.groupby("supplier").agg(
+            orders=("po", "nunique"), units_ordered=("ordered", "sum"),
+            units_received=("filled", "sum"), lines=("po", "size"),
+            complete=("complete", "sum"), lead=("lead", "mean")).reset_index()
+        perf["fill"] = perf["units_received"] / perf["units_ordered"] * 100
+        perf["lines_ok"] = perf["complete"] / perf["lines"] * 100
+        perf["on_time"] = [
+            100 * np.mean([p["received_week"] - p["created_week"] <= 1 for p in done
+                           if p["supplier"] == s_]) for s_ in perf["supplier"]]
+        perf["rating"] = np.select([perf["fill"] >= 95, perf["fill"] >= 90],
+                                   ["🟢 Reliable", "🟠 Watch"], "🔴 Unreliable")
+        k = st.columns(3)
+        info_card(k[0], "Orders received", f"{len(set(d['po']))}", f"{open_n} still open")
+        info_card(k[1], "Overall fill rate",
+                  f"{d['filled'].sum() / max(d['ordered'].sum(), 1):.1%}", "Units received ÷ ordered")
+        info_card(k[2], "Lines delivered in full", f"{d['complete'].mean():.0%}")
+        fig = px.bar(perf.sort_values("fill"), x="fill", y="supplier", orientation="h",
+                     text=perf.sort_values("fill")["fill"].map(lambda v: f"{v:.1f}%"),
+                     labels={"fill": "Fill rate (%)", "supplier": ""}, title="Fill rate by supplier",
+                     color_discrete_sequence=[GREEN])
+        fig.update_xaxes(range=[min(80, perf["fill"].min() - 2), 100])
+        st.plotly_chart(fig, width="stretch")
+        st.dataframe(perf[["supplier", "rating", "orders", "units_ordered", "units_received",
+                           "fill", "lines_ok", "on_time", "lead"]].rename(columns={
+            "supplier": "Supplier", "rating": "Rating", "orders": "Orders",
+            "units_ordered": "Units ordered", "units_received": "Units received",
+            "fill": "Fill rate %", "lines_ok": "Lines in full %", "on_time": "On time %",
+            "lead": "Avg lead time (weeks)"}).round(1), hide_index=True, width="stretch")
+        st.caption("Fill rate = units received ÷ units ordered. On time = received within a week of "
+                   "ordering. Use this when choosing suppliers or negotiating terms.")
 
 
 # ------------------------------------------------------------- stock count
@@ -826,15 +1223,21 @@ elif page == "📥 Import data":
                     h = st.session_state.history
                     wk = h["week"] == current_week
                     qty = dict(zip(sales["sku"], sales["qty"]))
+                    st.session_state.ledger = [
+                        e for e in st.session_state.ledger
+                        if not (e["week"] == current_week and e["type"].startswith("Sales"))]
                     for idx in h.index[wk]:
                         sku = h.at[idx, "sku"]
                         if sku in qty or zero_rest:
                             q = int(qty.get(sku, 0))
-                            sold = min(q, int(h.at[idx, "opening"]))
+                            avail = int(h.at[idx, "opening"] + h.at[idx, "goods_in"]
+                                        + h.at[idx, "adjust"])
+                            sold = min(q, avail)
                             h.at[idx, "epos_sold"] = q
                             h.at[idx, "sold"] = sold
-                            h.at[idx, "closing"] = int(h.at[idx, "opening"]) - sold
+                            h.at[idx, "closing"] = avail - sold
                             h.at[idx, "shrink"] = 0
+                            log(current_week, sku, "Sales (EPOS)", -sold, up.name)
                     st.session_state.history = h
                     st.session_state.flash = ("Sales applied. Stock, alerts, forecasts and the order "
                                               "list are updated. Count the shelf to check shrinkage.")

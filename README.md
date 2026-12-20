@@ -55,18 +55,30 @@ Stockvane was developed to address these issues in a specialist vape retail envi
 | **Demand analysis** | Sales over 1, 2 and 4 weeks, charts by week, fortnight or month, average weekly demand, trend direction and velocity classification |
 | **Dashboard drill-down** | Clickable KPI cards that open searchable lists of all products, out-of-stock and low-stock items, weekly sales and stock value |
 | **Exception reporting** | Out-of-stock, low-stock and overstock alerts, plus a dead stock report showing capital tied up |
+| **Purchase orders** | Approved orders become numbered POs, one per supplier, tracked from open to received |
+| **Goods in** | Receive deliveries against the PO by uploading the supplier's delivery note (Excel/CSV), typing quantities, scanning items or reading a photo of the paper note with AI; short, missing and unordered lines are flagged and a supplier claim message is drafted |
+| **Stock ledger** | Every movement in and out (deliveries, sales, adjustments, damages, counts, shrinkage) recorded with week and reference |
+| **Supplier performance** | Fill rate, lines delivered in full, on-time rate and lead time per supplier, built from received POs |
 | **Ordering workflow** | Order approval step, optional automatic approval, CSV export and pre-formatted supplier messages |
 | **Policy comparison** | Side-by-side simulation of a fixed-target policy against the optimised policy under identical demand |
 
-### How sales data gets in
+### How stock is tracked
 
-| Shop setup | How Stockvane knows what sold |
+Stockvane keeps a running (perpetual) stock balance: **stock on hand = opening stock + goods in − sales ± adjustments**.
+
+| Movement | Where it comes from |
 |---|---|
-| Till doesn't track products | Weekly shelf count (typed or scanned): sold = opening + deliveries − count |
-| Till scans every sale | Weekly EPOS sales report import; counts are only needed for shrinkage checks |
-| Future | Live EPOS API connection, so sales flow in automatically |
+| **Stock in** | Goods in: the supplier's delivery note is checked against the purchase order and confirmed. Paper notes can be photographed and read by AI, or the supplier's Excel/CSV uploaded |
+| **Stock out** | Weekly EPOS sales report import (CSV/Excel). If the till does not record products, the weekly shelf count gives sold = opening + deliveries − count |
+| **Adjustments** | Damaged, expired, returned to supplier and customer returns, logged in the stock ledger |
+| **Check** | Periodic shelf counts compared with the system balance to measure shrinkage |
+| **Future** | Live EPOS API connection, so sales flow in automatically |
+
+![Goods in](docs/goods_in.png)
 
 ![EPOS import](docs/epos_import.png)
+
+![Supplier performance](docs/suppliers.png)
 
 ## Methodology
 
@@ -166,6 +178,7 @@ The app can be deployed free of charge on [Streamlit Community Cloud](https://sh
 │   ├── data.py            Product catalogue and demand simulation
 │   ├── engine.py          Inventory logic and policy evaluation
 │   ├── imports.py         EPOS/CSV import, column matching and barcodes
+│   ├── vision.py          AI reading of delivery note photos
 │   └── forecast.py        Machine learning demand forecasting
 ├── data/
 │   └── products.csv       Product master data
@@ -186,9 +199,10 @@ To use Stockvane with real data, replace `data/products.csv` with a product list
 
 - The forecasting model is trained and tested on one year of simulated data; with real data, at least two years would be needed to learn seasonality without a predefined calendar.
 - Results are based on simulated demand and a deliberately simple baseline. Real-world improvements are likely to be smaller where staff already adjust orders based on experience.
-- Supplier lead times are assumed to be shorter than the review period.
+- Simulated supplier lead times are assumed to be shorter than the review period.
 - Minimum order quantities, case sizes and supplier pricing tiers are not yet modelled.
 - Data is held in session memory and is not persisted between visits.
+- Reading delivery note photos needs an Anthropic API key (set as `ANTHROPIC_API_KEY` in Streamlit secrets); the other goods-in methods work without it. Extracted lines should be checked before confirming.
 
 ## Roadmap
 
@@ -196,7 +210,7 @@ To use Stockvane with real data, replace `data/products.csv` with a product list
 - [ ] Live EPOS connection via API (e.g. Square, Lightspeed, Shopify POS)
 - [ ] Phone camera barcode scanning
 - [ ] ABC analysis and cycle counting schedules
-- [ ] Supplier lead times, minimum order quantities and case sizes
+- [ ] Minimum order quantities, case sizes and supplier price tiers
 - [ ] AI assistant to answer questions about stock and orders in plain English
 - [ ] User authentication and role-based access
 

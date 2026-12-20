@@ -39,6 +39,15 @@ SUPPLIERS = {
     "Atlantic Device Distributors": "trade@atlanticdevices.example",
 }
 
+# Share of ordered units each (fictional) supplier usually delivers. Used to
+# simulate short deliveries when orders are received automatically.
+SUPPLIER_RELIABILITY = {
+    "Greenline Wholesale": 0.97,
+    "Northpoint Distribution": 0.90,
+    "Harbour Vape Supplies": 0.85,
+    "Atlantic Device Distributors": 0.94,
+}
+
 F, M, S, V = "fast", "medium", "slow", "very_slow"
 
 # (category, brand, supplier, unit cost, retail price, [(product, variant, tier)])
